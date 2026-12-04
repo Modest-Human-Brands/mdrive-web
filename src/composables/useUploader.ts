@@ -24,7 +24,9 @@ const messageOf = (e: unknown) =>
 
 export function useUploader(projectId: Ref<string>) {
   const entries = ref<UploadEntry[]>([])
-  const running = ref(false)
+  /** Keys of entries that belong to a batch in flight. */
+  const claimed = reactive(new Set<string>())
+  const running = computed(() => claimed.size > 0)
   const rejected = ref<string[]>([])
   const controllers = new Map<string, AbortController>()
   let seq = 0
@@ -37,30 +39,36 @@ export function useUploader(projectId: Ref<string>) {
   )
   const hasUploaded = computed(() => entries.value.some((e) => e.status === 'done'))
 
-  function add(files: File[]) {
+  const isListed = (entry: UploadEntry) => entries.value.some((e) => e.key === entry.key)
+
+  /** Queues the valid files and returns their entries. */
+  function add(files: File[]): UploadEntry[] {
     rejected.value = []
+    const added: UploadEntry[] = []
     for (const file of files) {
       const problem = validateFile(file)
       if (problem) {
         rejected.value.push(`${file.name}: ${problem}`)
         continue
       }
-      entries.value.push(
-        reactive({
-          key: `f${++seq}`,
-          file,
-          status: 'ready',
-          progress: 0,
-          error: null,
-          uploadId: null,
-        }) as UploadEntry,
-      )
+      const entry = reactive({
+        key: `f${++seq}`,
+        file,
+        status: 'ready',
+        progress: 0,
+        error: null,
+        uploadId: null,
+      }) as UploadEntry
+      entries.value.push(entry)
+      added.push(entry)
     }
+    return added
   }
 
   function remove(entry: UploadEntry) {
     controllers.get(entry.key)?.abort()
     controllers.delete(entry.key)
+    claimed.delete(entry.key)
     entries.value = entries.value.filter((e) => e.key !== entry.key)
   }
 
@@ -70,6 +78,8 @@ export function useUploader(projectId: Ref<string>) {
   }
 
   async function sendOne(entry: UploadEntry, target: UploadTarget) {
+    // Removed or cancelled while waiting for its turn.
+    if (!isListed(entry)) return
     const controller = new AbortController()
     controllers.set(entry.key, controller)
     entry.uploadId = target.uploadId
@@ -95,7 +105,7 @@ export function useUploader(projectId: Ref<string>) {
 
   async function poll(batchId: string, batch: UploadEntry[]) {
     for (let i = 0; i < POLL_MAX; i++) {
-      const waiting = batch.filter((e) => e.status === 'processing')
+      const waiting = batch.filter((e) => e.status === 'processing' && isListed(e))
       if (!waiting.length) return
       await sleep(POLL_MS)
       try {
@@ -113,14 +123,17 @@ export function useUploader(projectId: Ref<string>) {
     for (const entry of batch) if (entry.status === 'processing') entry.status = 'done'
   }
 
-  /** Uploads every ready (or failed, on retry) entry as one batch. */
+  /**
+   * Uploads the given (default: all) ready or failed entries as one batch.
+   * Batches may overlap, so files added during an upload start right away.
+   */
   async function start(only?: UploadEntry[]) {
-    const batch = (
-      only ?? entries.value.filter((e) => e.status === 'ready' || e.status === 'failed')
-    ).filter((e) => e.status === 'ready' || e.status === 'failed')
-    if (!batch.length || running.value) return
-    running.value = true
+    const batch = (only ?? entries.value).filter(
+      (e) => (e.status === 'ready' || e.status === 'failed') && !claimed.has(e.key),
+    )
+    if (!batch.length) return
     for (const e of batch) {
+      claimed.add(e.key)
       e.status = 'ready'
       e.error = null
     }
@@ -147,7 +160,7 @@ export function useUploader(projectId: Ref<string>) {
     } catch (e) {
       for (const entry of batch) if (entry.status === 'ready') fail(entry, messageOf(e))
     } finally {
-      running.value = false
+      for (const e of batch) claimed.delete(e.key)
     }
   }
 
@@ -158,7 +171,7 @@ export function useUploader(projectId: Ref<string>) {
     controllers.clear()
     entries.value = []
     rejected.value = []
-    running.value = false
+    claimed.clear()
   }
 
   return {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { initial, nextZoom, timeAgo, toPercent } from '../comments'
+import { anchorStyle, initial, nextZoom, timeAgo, timelineEntries, toPercent } from '../comments'
 
 const now = new Date('2026-05-10T12:00:00Z').getTime()
 
@@ -28,5 +28,29 @@ describe('comments domain', () => {
     expect(nextZoom(1, -1)).toBe(1)
     expect(nextZoom(1, 1)).toBe(1.5)
     expect(nextZoom(3, 1)).toBe(3)
+  })
+})
+describe('comment layout', () => {
+  it('merges replies into one list, oldest first', () => {
+    const c = (commentId: string, createdAt: string, replies: unknown[] = []) =>
+      ({ commentId, createdAt, replies }) as never
+    const entries = timelineEntries([c('a', '1', [c('r', '3')]), c('b', '2')])
+    expect(entries.map((e) => [e.comment.commentId, e.thread.commentId])).toEqual([
+      ['a', 'a'],
+      ['b', 'b'],
+      ['r', 'a'],
+    ])
+  })
+
+  it('keeps a floating card inside the media', () => {
+    expect(anchorStyle({ x: 80, y: 20 })).toMatchObject({
+      left: '80%',
+      top: 'calc(20% + 1.25rem)',
+      transform: 'translateX(-80%) scale(1)',
+    })
+    expect(anchorStyle({ x: 10, y: 90 }, 2)).toMatchObject({
+      bottom: 'calc(10% + 1.25rem)',
+      transform: 'translateX(-10%) scale(0.5)',
+    })
   })
 })

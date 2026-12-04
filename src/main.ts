@@ -13,9 +13,9 @@ const pinia = createPinia()
 app.use(pinia)
 app.use(router)
 
-// The API rejected the saved key: ask for access details again.
-window.addEventListener(UNAUTHORIZED_EVENT, () => {
-  useAccessStore(pinia).rejected = true
+// The API rejected the saved details: show why and ask for them again.
+window.addEventListener(UNAUTHORIZED_EVENT, (event) => {
+  useAccessStore(pinia).rejection = (event as CustomEvent<string>).detail
   if (router.currentRoute.value.name !== 'access') void router.push({ name: 'access' })
 })
 

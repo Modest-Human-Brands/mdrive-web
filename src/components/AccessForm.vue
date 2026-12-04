@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive } from 'vue'
+import { isNotionPageId } from '@/domain/access'
 import { useAccessStore } from '@/stores/access'
 
 const emit = defineEmits<{ saved: [] }>()
@@ -12,8 +13,10 @@ const form = reactive({
   apiKey: access.apiKey,
 })
 
+const userIdInvalid = computed(() => !!form.userId.trim() && !isNotionPageId(form.userId))
+
 const canSubmit = computed(
-  () => !!form.organizationId.trim() && !!form.userId.trim() && !!form.apiKey.trim(),
+  () => !!form.organizationId.trim() && isNotionPageId(form.userId) && !!form.apiKey.trim(),
 )
 
 function submit() {
@@ -31,11 +34,11 @@ function disconnect() {
 <template>
   <form class="space-y-5 rounded-xl border border-border bg-raised p-6" @submit.prevent="submit">
     <p
-      v-if="access.rejected"
+      v-if="access.rejection"
       class="rounded-md border border-danger/50 p-3 text-sm text-danger"
       role="alert"
     >
-      The server rejected these details. Check the API key and try again.
+      The server rejected these details: {{ access.rejection }}
     </p>
 
     <label class="block space-y-1.5">
@@ -55,9 +58,18 @@ function disconnect() {
         v-model="form.userId"
         type="text"
         autocomplete="off"
-        placeholder="Your user id"
-        class="w-full rounded-md border border-border bg-canvas px-3 py-2 text-sm outline-none focus:border-primary"
+        placeholder="Notion user page id"
+        :aria-invalid="userIdInvalid"
+        aria-describedby="user-id-hint"
+        class="w-full rounded-md border border-border bg-canvas px-3 py-2 text-sm outline-none focus:border-primary aria-invalid:border-danger"
       />
+      <span
+        id="user-id-hint"
+        class="block text-xs"
+        :class="userIdInvalid ? 'text-danger' : 'text-muted'"
+      >
+        The id of your page in the Notion User database: 32 characters, dashes optional.
+      </span>
     </label>
 
     <label class="block space-y-1.5">

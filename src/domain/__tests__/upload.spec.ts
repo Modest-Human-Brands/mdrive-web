@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { MAX_FILE_BYTES, formatBytes, resolveMimeType, validateFile } from '../upload'
+import {
+  MAX_FILE_BYTES,
+  formatBytes,
+  resolveMimeType,
+  timeLeft,
+  uploadProgress,
+  validateFile,
+} from '../upload'
 
 describe('upload domain', () => {
   it('accepts supported types and rejects others', () => {
@@ -27,5 +34,34 @@ describe('upload domain', () => {
     expect(formatBytes(500)).toBe('500 B')
     expect(formatBytes(1886553)).toBe('1.8 MB')
     expect(formatBytes(4 * 1024 ** 3)).toBe('4.0 GB')
+  })
+
+  it('totals upload progress, leaving failed bytes out', () => {
+    const entry = (size: number, status: string, progress = 0) => ({
+      file: { size },
+      status,
+      progress,
+    })
+    expect(
+      uploadProgress([
+        entry(100, 'done', 100),
+        entry(100, 'uploading', 50),
+        entry(500, 'failed', 10),
+      ]),
+    ).toEqual({
+      files: 3,
+      sentFiles: 1,
+      failedFiles: 1,
+      totalBytes: 200,
+      sentBytes: 150,
+      percent: 75,
+    })
+  })
+
+  it('estimates the time left once there is enough to judge', () => {
+    expect(timeLeft(100, 100, 1000)).toBe('')
+    expect(timeLeft(0, 100, 5000)).toBe('')
+    expect(timeLeft(100, 100, 5000)).toBe('less than 1 min left')
+    expect(timeLeft(100, 2400, 5000)).toBe('2 min left')
   })
 })

@@ -1,3 +1,5 @@
+import type { Comment, CommentReply } from '@/api/comments'
+
 /** "just now", "5m ago", "2h ago", "3d ago", else a short date. */
 export function timeAgo(iso: string, now: number = Date.now()): string {
   const then = new Date(iso).getTime()
@@ -41,3 +43,32 @@ export function nextZoom(current: number, direction: 1 | -1): number {
 
 /** Role sent with comments until the access page captures one. */
 export const DEFAULT_AUTHOR_ROLE = 'Client'
+export interface TimelineEntry {
+  comment: Comment | CommentReply
+  /** Root comment a reply to this entry belongs to */
+  thread: Comment
+}
+
+/** Comments and replies as one list, oldest first. */
+export function timelineEntries(threads: Comment[]): TimelineEntry[] {
+  return threads
+    .flatMap((thread) => [thread, ...thread.replies].map((comment) => ({ comment, thread })))
+    .sort((a, b) => a.comment.createdAt.localeCompare(b.comment.createdAt))
+}
+
+/**
+ * Places a floating card beside a pin, inside the media: below it in the upper half, above it in
+ * the lower half, and sliding from left-aligned to right-aligned across the width. The scale
+ * keeps the card its own size while the media is zoomed.
+ */
+export function anchorStyle(point: { x: number; y: number }, zoom = 1) {
+  const below = point.y <= 50
+  return {
+    left: `${point.x}%`,
+    ...(below
+      ? { top: `calc(${point.y}% + 1.25rem)` }
+      : { bottom: `calc(${100 - point.y}% + 1.25rem)` }),
+    transform: `translateX(-${point.x}%) scale(${1 / zoom})`,
+    transformOrigin: `${point.x}% ${below ? '0' : '100%'}`,
+  }
+}

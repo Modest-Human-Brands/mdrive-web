@@ -2,6 +2,8 @@
 
 Design source: Figma "Modest Human Brands" > "Desktop - MDrive" (sections: Setup (connect, then move your media), Browse, Upload, Review, Release). Last compared with the code on 2026-11-14; backend sync (review, media detail, file facts) and the dev proxy port fix added after that.
 
+Latest full comparison (2026-12-04): `docs/design-change-list.md`. It adds the new Analytics section and the code-drive membership rule on `x-user-id`; where the lists below differ, that file is newer.
+
 ## Done
 
 - [x] Vue 3 + Vite-Plus single-page application setup
@@ -15,9 +17,13 @@ Design source: Figma "Modest Human Brands" > "Desktop - MDrive" (sections: Setup
 - [x] Presigned asset download handler (released files only)
 - [x] Submit review dialog, sends the note to `POST /api/projects/:id/review`; Submit is disabled while files are still in review (the API answers 409)
 - [x] Lucide icons in the viewer toolbar, tiles, back link and upload dialog (replaces text glyphs)
-- [x] Upload dialog polish: dropzone icon, per-file icon, "4 GB each" hint, Continue when finished
+- [x] Upload dialog polish: dropzone icon, per-file icon, "4 GB max each" hint
 - [x] Reject dialog: a reason is required; it is posted as a comment, then the status becomes rejected (undoing a rejection skips the dialog)
 - [x] Multi-select on released tiles with the bottom bar (N selected, Clear, Download N files); no zip yet, so each file downloads separately
+
+- [x] Access errors match the code-drive membership rule: User ID must be a Notion page id, and the server reason (for example "Unknown organization") is shown on the access page
+
+- [x] Visual parity pass (Cycle B in `docs/design-change-list.md`): header search, status colours and labels, toolbar Search and Filter, tile footer, grid spacing, viewer buttons, reject card, Submit review dialog
 
 ## Cross-repo sync (see `docs/integration-audit.md`)
 
@@ -25,12 +31,15 @@ Design source: Figma "Modest Human Brands" > "Desktop - MDrive" (sections: Setup
 
 ## Design vs code gaps: frontend only (existing API is enough)
 
-- [ ] Header search field (centered; "Search projects" / "Search media") with client-side filtering
-- [ ] Media toolbar: Search and Filter controls next to the sort toggle (filter by type and status on loaded items)
-- [ ] Floating upload progress card after the dialog is dismissed ("Uploading 3 files, 1.2 GB of 1.4 GB, 2 of 3 files, 1 min left")
-- [ ] Upload dialog: start uploading as soon as files are added (design shows progress immediately and a single Continue button; the code still has a manual Upload step)
-- [ ] Pin popovers on the stage: hover bubble (name, time, text), inline "Add a comment" composer at the pin, comment popover with Reply, resolve and close
-- [ ] Activity timeline entries show the version ("on v2") and relative time; reply composer anchored at the bottom of the panel
+- [x] Header search field (centered; "Search projects" / "Search media"); media search filters loaded items
+- [x] Media toolbar: Search and Filter controls next to the sort toggle (type filter on loaded items; status uses the review tabs)
+- [x] Floating upload progress card after the dialog is dismissed ("Uploading 3 files, 1.2 GB of 1.4 GB, 2 of 3 files, 1 min left"); uploads keep running across pages
+- [x] Upload dialog: uploading starts as soon as files are added; footer is Cancel and Continue
+- [x] Pin popovers on the stage: hover bubble (name, time, text), inline "Add a comment" composer at the pin, comment popover with Reply and close; Comment button in the viewer bar
+- [ ] Comment resolve and ⋯ menu (edit, delete): need endpoints in code-drive
+- [ ] Comment author name: today the Notion user page id is saved and shown
+- [x] Activity timeline: comments and replies in time order, "Reply to <name>" field below
+- [ ] Timeline entries and reply field show the version ("on v2"): comments need a version from code-drive
 - [ ] Project header subtitle shows "N projects, M awaiting your review" once the API provides the awaiting count (see below)
 - [ ] Release request banner and tile chips (Awaiting, Held back, Released) once the API provides those states (see below)
 
@@ -39,9 +48,9 @@ Design source: Figma "Modest Human Brands" > "Desktop - MDrive" (sections: Setup
 - [x] Submit review endpoint `POST /api/projects/:id/review` (409 while pending; stores note and time in Notion "Review Note" and "Reviewed At") and dialog connected. Not yet run against real Notion
 - [ ] Release flow: request release, team "Review release" dialog with per-file hold back, approve release, undo release; media states Awaiting and Held back; team vs client role on the access details
 - [x] Media metadata API: `GET /api/media/:id` returns size, createdAt, uploader, EXIF (null until the media processor sends them to the upload webhook as `metadata.sizeBytes`, `durationSec`, `uploadedBy`, `exif`). Frontend: the viewer panel loads it and lists size, created, uploader, version and EXIF rows when present
-- [x] Tile footer data API: list items carry `createdAt`, `version`, `sizeBytes`, `durationSec`, `uploadedBy`. Frontend: the tile footer shows uploader, video duration, version and resolution
+- [x] Tile footer data API: list items carry `createdAt`, `version`, `sizeBytes`, `durationSec`, `uploadedBy`. Frontend: the tile footer shows uploader, video duration and version (resolution stays in the viewer)
 - [ ] Versions: history, compare view, "Upload new version" dialog with a change note, filmstrip "+" button
-- [ ] Video review: in-browser player with a timecoded scrub bar; comments need a `timecode` field
+- [ ] Video review (held): in-browser player with a timecoded scrub bar; needs a playable video URL and a comment `timecode` field from code-drive
 - [ ] Media search and filter query params on `GET /api/projects/:projectId/media`
 - [ ] Create project: "New project" button, dialog and endpoint
 - [ ] Bulk media selection for move and delete (endpoints exist, no design)

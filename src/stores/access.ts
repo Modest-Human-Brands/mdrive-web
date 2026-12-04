@@ -55,11 +55,11 @@ export const useAccessStore = defineStore('access', () => {
     }
   }
 
-  /** Set when the API rejected the saved key; shown on the access page. */
-  const rejected = ref(false)
+  /** The API's reason for rejecting the saved details; shown on the access page. */
+  const rejection = ref('')
 
   function save(next: Access) {
-    rejected.value = false
+    rejection.value = ''
     organizationId.value = next.organizationId.trim()
     userId.value = next.userId.trim()
     apiKey.value = next.apiKey.trim()
@@ -77,5 +77,5 @@ export const useAccessStore = defineStore('access', () => {
     }
   }
 
-  return { organizationId, userId, apiKey, isConfigured, rejected, save, clear }
+  return { organizationId, userId, apiKey, isConfigured, rejection, save, clear }
 })

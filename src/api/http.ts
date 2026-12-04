@@ -1,7 +1,7 @@
 import { config } from '@/config'
 import { useAccessStore } from '@/stores/access'
 
-/** Fired when the API rejects the saved access details (401/403). */
+/** Fired when the API rejects the saved access details; `detail` is the server's reason. */
 export const UNAUTHORIZED_EVENT = 'mdrive:unauthorized'
 
 export class ApiError extends Error {
@@ -32,19 +32,29 @@ export function apiUrl(path: string, query?: Query): string {
   return `${config.apiBaseUrl}/api${path}${qs ? `?${qs}` : ''}`
 }
 
-async function toApiError(response: Response): Promise<ApiError> {
-  if (response.status === 401 || response.status === 403) {
-    window.dispatchEvent(new CustomEvent(UNAUTHORIZED_EVENT))
-    return new ApiError(response.status, 'The API key was rejected. Check your access details.')
-  }
-  let message = response.statusText || `Request failed (${response.status})`
+async function serverReason(response: Response): Promise<string> {
   try {
-    const data = (await response.json()) as { statusMessage?: string; message?: string }
-    message = data.statusMessage ?? data.message ?? message
+    const data = (await response.json()) as Partial<
+      Record<'statusMessage' | 'statusText' | 'message', string>
+    >
+    return data.statusMessage || data.statusText || data.message || ''
   } catch {
-    // body was not JSON
+    return '' // body was not JSON
   }
-  return new ApiError(response.status, message)
+}
+
+async function toApiError(response: Response): Promise<ApiError> {
+  const { status } = response
+  const reason = await serverReason(response)
+  // 400 is an access problem only when it is about the identity headers.
+  const rejected =
+    status === 401 || status === 403 || (status === 400 && /x-(org|user)-id/.test(reason))
+  if (rejected) {
+    const message = reason || 'The server rejected your access details.'
+    window.dispatchEvent(new CustomEvent(UNAUTHORIZED_EVENT, { detail: message }))
+    return new ApiError(status, message)
+  }
+  return new ApiError(status, reason || response.statusText || `Request failed (${status})`)
 }
 
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {

@@ -3,6 +3,7 @@ import type {
   MediaDetail,
   MediaItem,
   MediaStatus,
+  MediaType,
   ProjectDetail,
 } from '@/api/projects'
 import { formatBytes } from '@/domain/upload'
@@ -21,8 +22,8 @@ const STATUS_LABEL: Record<MediaStatus, string> = {
   plan: 'Plan',
   pending: 'Review',
   approved: 'Approved',
-  rejected: 'Not Approved',
-  release: 'Release',
+  rejected: 'Not approved',
+  release: 'Released',
   archive: 'Archive',
 }
 
@@ -30,14 +31,14 @@ export function mediaStatusLabel(status: MediaStatus): string {
   return STATUS_LABEL[status] ?? status
 }
 
-export type MediaTone = 'info' | 'success' | 'danger' | 'neutral'
+export type MediaTone = 'warning' | 'success' | 'danger' | 'neutral'
 
 export function mediaStatusTone(status: MediaStatus): MediaTone {
   switch (status) {
     case 'pending':
-    case 'release':
-      return 'info'
+      return 'warning'
     case 'approved':
+    case 'release':
       return 'success'
     case 'rejected':
       return 'danger'
@@ -103,6 +104,20 @@ export function reviewTotals(summary: ProjectDetail['mediaSummary']): ReviewTota
   return { approved: counts.approved, rejected: counts.rejected, pending: counts.pending }
 }
 
+/** Narrows already loaded media by filename or uploader, and by type. */
+export function filterMedia(
+  items: readonly MediaItem[],
+  query: string,
+  type?: MediaType,
+): MediaItem[] {
+  const q = query.trim().toLowerCase()
+  return items.filter(
+    (item) =>
+      (!type || item.type === type) &&
+      (!q || [item.filename, item.uploadedBy].some((v) => v?.toLowerCase().includes(q))),
+  )
+}
+
 /** Adds the id when absent, removes it when present. */
 export function toggleId(ids: readonly string[], id: string): string[] {
   return ids.includes(id) ? ids.filter((i) => i !== id) : [...ids, id]
@@ -113,14 +128,15 @@ export function fileCount(n: number): string {
   return `${n} ${n === 1 ? 'file' : 'files'}`
 }
 
-/** Seconds as "1:09" or "1:02:03"; empty when unknown. */
+/** Seconds as "01:09" or "1:02:03"; empty when unknown. */
 export function formatDuration(totalSeconds?: number | null): string {
   if (!totalSeconds || totalSeconds <= 0 || !Number.isFinite(totalSeconds)) return ''
   const s = Math.round(totalSeconds)
   const h = Math.floor(s / 3600)
   const m = Math.floor((s % 3600) / 60)
   const sec = String(s % 60).padStart(2, '0')
-  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`
+  const min = String(m).padStart(2, '0')
+  return h > 0 ? `${h}:${min}:${sec}` : `${min}:${sec}`
 }
 
 export interface DetailRow {

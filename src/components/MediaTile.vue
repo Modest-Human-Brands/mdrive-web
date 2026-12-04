@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import type { MediaItem } from '@/api/projects'
 import IconCheck from '~icons/lucide/check'
-import IconDownload from '~icons/lucide/download'
+import IconDownload from '~icons/lucide/file-down'
 import {
   canDownload,
   cssAspectRatio,
@@ -17,9 +17,9 @@ const emit = defineEmits<{ open: [id: string]; download: [id: string]; toggle: [
 const toneClass = computed(
   () =>
     ({
-      info: 'bg-info',
+      warning: 'bg-warning',
       success: 'bg-success',
-      danger: 'bg-danger',
+      danger: 'bg-danger-strong',
       neutral: 'bg-border-strong',
     })[mediaStatusTone(props.item.status)],
 )
@@ -27,8 +27,8 @@ const toneClass = computed(
 
 <template>
   <article
-    class="group relative mb-4 cursor-pointer break-inside-avoid overflow-hidden rounded-xl border bg-raised transition-colors"
-    :class="selected ? 'border-primary' : 'border-border hover:border-border-strong'"
+    class="group relative mb-1 cursor-pointer break-inside-avoid overflow-hidden rounded-lg bg-panel"
+    :class="{ 'outline-2 -outline-offset-2 outline-primary': selected }"
   >
     <button
       type="button"
@@ -47,29 +47,30 @@ const toneClass = computed(
           class="h-full w-full object-cover"
         />
         <span
-          class="absolute top-2 left-2 rounded-full bg-black/60 px-2.5 py-1 text-xs font-medium capitalize"
+          class="absolute top-2 left-2 rounded-full bg-canvas/75 px-2 py-1 text-xs font-medium capitalize"
         >
           {{ item.type }}
         </span>
         <span
-          class="absolute top-2 right-2 rounded-full px-2.5 py-1 text-xs font-medium text-white"
+          class="absolute top-2 right-2 rounded-full px-2 py-1 text-xs font-medium text-white"
           :class="toneClass"
         >
           {{ mediaStatusLabel(item.status) }}
         </span>
       </div>
-      <div class="space-y-0.5 px-3 py-2.5 pr-12">
+      <div class="flex h-16 flex-col justify-center gap-1 pr-12 pl-3">
         <p class="truncate text-sm">{{ item.filename }}</p>
-        <p class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-          <span v-if="item.uploadedBy">{{ item.uploadedBy }}</span>
+        <p class="flex items-center gap-2 overflow-hidden text-xs font-medium whitespace-nowrap">
+          <span v-if="item.uploadedBy" class="truncate text-muted">{{ item.uploadedBy }}</span>
           <span
             v-if="formatDuration(item.durationSec)"
-            class="rounded-full bg-canvas px-2 py-0.5 text-white"
+            class="rounded-full bg-canvas/75 px-2 py-0.5"
           >
             {{ formatDuration(item.durationSec) }}
           </span>
-          <span v-if="(item.version ?? 1) > 1">v{{ item.version }}</span>
-          <span v-if="item.metadata.resolution">{{ item.metadata.resolution }}</span>
+          <span v-if="(item.version ?? 1) > 1" class="rounded-full bg-primary px-2 py-0.5">
+            v{{ item.version }}
+          </span>
         </p>
       </div>
     </button>
@@ -91,7 +92,7 @@ const toneClass = computed(
     </button>
     <button
       type="button"
-      class="absolute right-2 bottom-2 grid size-8 cursor-pointer place-items-center rounded-md border border-border hover:bg-canvas disabled:cursor-not-allowed disabled:opacity-30"
+      class="absolute right-3 bottom-5 grid size-6 cursor-pointer place-items-center rounded text-2xl text-soft hover:text-white disabled:cursor-not-allowed disabled:opacity-30 [&_*]:[stroke-width:1.5]"
       :disabled="!canDownload(item.status)"
       :title="canDownload(item.status) ? 'Download' : 'Available once released'"
       :aria-label="`Download ${item.filename}`"

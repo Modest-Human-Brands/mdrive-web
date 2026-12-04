@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import { fileCount, type ReviewTotals } from '@/domain/media'
+import IconText from '~icons/lucide/text-align-start'
 
 const props = defineProps<{ open: boolean; totals: ReviewTotals }>()
 const emit = defineEmits<{ close: []; submit: [note: string] }>()
@@ -16,8 +17,13 @@ watch(
 
 const rows = [
   { key: 'approved', label: 'Approved', tail: 'go to release', cls: 'bg-success' },
-  { key: 'rejected', label: 'Not approved', tail: 'back to the team to fix', cls: 'bg-danger' },
-  { key: 'pending', label: 'Still in review', tail: 'stay in review', cls: 'bg-info' },
+  {
+    key: 'rejected',
+    label: 'Not approved',
+    tail: 'back to the team to fix',
+    cls: 'bg-danger-strong',
+  },
+  { key: 'pending', label: 'Still in review', tail: 'stay in review', cls: 'bg-warning' },
 ] as const
 </script>
 
@@ -32,7 +38,7 @@ const rows = [
       @keydown.esc="emit('close')"
     >
       <form
-        class="w-full max-w-md space-y-4 rounded-xl border border-border bg-raised p-6 shadow-2xl"
+        class="w-full max-w-[30rem] space-y-4 rounded-xl border border-border-strong bg-raised p-6 shadow-2xl"
         @submit.prevent="emit('submit', note.trim())"
       >
         <h2 id="review-title" class="text-lg font-semibold">Submit your review</h2>
@@ -50,12 +56,16 @@ const rows = [
           </li>
         </ul>
 
-        <label class="block space-y-1.5">
-          <span class="text-sm">Note for the team (optional)</span>
+        <label class="flex flex-wrap items-start gap-x-3 gap-y-1 border-b border-white/10 py-2">
+          <span class="flex w-44 items-center gap-2 text-sm text-muted">
+            <IconText class="opacity-60" aria-hidden="true" />
+            Team note <span class="text-xs">optional</span>
+          </span>
           <textarea
             v-model="note"
             rows="3"
-            class="w-full resize-none rounded-md border border-border bg-canvas px-3 py-2 text-sm outline-none focus:border-primary"
+            placeholder="Add a note"
+            class="min-w-44 flex-1 resize-none rounded bg-transparent text-sm outline-none focus-visible:outline-1 focus-visible:outline-solid focus-visible:outline-border-strong"
           />
         </label>
 
@@ -63,14 +73,18 @@ const rows = [
           Approve or reject the {{ fileCount(totals.pending) }} still in review before submitting.
         </p>
 
-        <div class="flex items-center justify-end gap-3">
-          <button type="button" class="cursor-pointer px-3 py-2 text-sm" @click="emit('close')">
+        <div class="flex items-center justify-end gap-2">
+          <button
+            type="button"
+            class="cursor-pointer px-4 py-2 text-sm text-muted hover:text-white"
+            @click="emit('close')"
+          >
             Cancel
           </button>
           <button
             type="submit"
             :disabled="totals.pending > 0"
-            class="cursor-pointer rounded-md bg-white px-4 py-2 text-sm font-medium text-canvas disabled:cursor-not-allowed disabled:opacity-40"
+            class="cursor-pointer rounded-lg bg-white px-6 py-2 text-sm font-medium text-canvas disabled:cursor-not-allowed disabled:opacity-40"
           >
             Submit review
           </button>

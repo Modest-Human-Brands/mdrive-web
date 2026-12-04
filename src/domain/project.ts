@@ -9,7 +9,7 @@ export type StatusTone = 'info' | 'success' | 'neutral'
 export function statusTone(status: string): StatusTone {
   const s = status.toLowerCase()
   if (s === 'delivered') return 'success'
-  if (s === 'shoot' || s === 'edit') return 'info'
+  if (s === 'edit') return 'info'
   return 'neutral'
 }
 

@@ -90,4 +90,27 @@ describe('useUploader', () => {
     await retried
     expect(u.entries.value[0]!.status).toBe('done')
   })
+
+  it('starts files added during an upload, and skips removed ones', async () => {
+    createBatch.mockImplementation(async (...args) => ({
+      batchId: 'b',
+      uploads: (args[1] as { filename: string }[]).map((f) => ({
+        filename: f.filename,
+        uploadId: f.filename,
+        uploadUrl: 'https://r2/x',
+      })),
+    }))
+    putFile.mockImplementation(() => new Promise(() => {}))
+    const u = useUploader(ref('p1'))
+    void u.start(u.add([file('a.jpg')]))
+    const second = u.add([file('b.jpg'), file('c.jpg')])
+    void u.start(second)
+    u.remove(second[1]!)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(createBatch).toHaveBeenCalledTimes(2)
+    expect(putFile).toHaveBeenCalledTimes(2)
+    expect(u.running.value).toBe(true)
+    u.reset()
+    expect(u.running.value).toBe(false)
+  })
 })

@@ -9,10 +9,15 @@ import { projectsApi } from '@/api/projects'
 import { useProjectMedia } from '@/composables/useProjectMedia'
 import ReviewDialog from '@/components/ReviewDialog.vue'
 import IconChevronLeft from '~icons/lucide/chevron-left'
+import IconArrowUpDown from '~icons/lucide/arrow-up-down'
+import IconFilter from '~icons/lucide/list-filter'
+import IconSearch from '~icons/lucide/search'
+import type { MediaType } from '@/api/projects'
 import SelectionBar from '@/components/SelectionBar.vue'
 import {
   REVIEW_TABS,
   canDownload,
+  filterMedia,
   formatProjectLine,
   reviewTotals,
   toggleId,
@@ -43,16 +48,34 @@ const {
   counts,
   hasMore,
   load,
+  refresh,
   loadMore,
   setStatus,
   download,
   ensureLoaded,
 } = useProjectMedia(projectId)
 
+/** Search and type filter work on the media loaded so far. */
+const header = ref<InstanceType<typeof AppHeader>>()
+const search = ref('')
+const typeFilter = ref<MediaType | ''>('')
+const filtering = computed(() => !!search.value.trim() || !!typeFilter.value)
+const visibleItems = computed(() =>
+  filterMedia(items.value, search.value, typeFilter.value || undefined),
+)
+const TYPE_OPTIONS = [
+  { value: '', label: 'All types' },
+  { value: 'photo', label: 'Photos' },
+  { value: 'video', label: 'Videos' },
+  { value: 'audio', label: 'Audio' },
+] as const
+
 const selected = ref<string[]>([])
-/** Only released media can be selected, and only while it is still in the list. */
+/** Only released media can be selected, and only while it is shown. */
 const selectedIds = computed(() =>
-  selected.value.filter((id) => items.value.some((i) => i.id === id && canDownload(i.status))),
+  selected.value.filter((id) =>
+    visibleItems.value.some((i) => i.id === id && canDownload(i.status)),
+  ),
 )
 
 async function downloadSelected() {
@@ -94,7 +117,7 @@ function toggleTab(next: ReviewStatus) {
 
 <template>
   <div class="min-h-screen">
-    <AppHeader />
+    <AppHeader ref="header" v-model:search="search" search-placeholder="Search media" />
 
     <main class="space-y-5 px-6 pb-12">
       <div>
@@ -118,28 +141,52 @@ function toggleTab(next: ReviewStatus) {
             type="button"
             role="tab"
             :aria-selected="status === tab.status"
-            class="cursor-pointer rounded-full border px-3 py-1 text-xs"
+            class="cursor-pointer rounded-full px-3 py-1 text-xs font-medium"
             :class="
               status === tab.status
-                ? 'border-primary bg-primary text-white'
-                : 'border-border bg-raised text-muted hover:text-white'
+                ? 'bg-primary text-white'
+                : 'bg-panel text-soft hover:text-white'
             "
             @click="toggleTab(tab.status)"
           >
             {{ tab.label }}<template v-if="counts"> ({{ counts[tab.status] }})</template>
           </button>
         </div>
-        <div class="flex items-center gap-4">
+        <div class="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            class="cursor-pointer text-sm text-muted hover:text-white"
+            class="flex h-9 cursor-pointer items-center gap-2 pr-4 pl-3 text-sm font-medium text-muted hover:text-white"
             @click="sort = sort === 'date_desc' ? 'date_asc' : 'date_desc'"
           >
+            <IconArrowUpDown aria-hidden="true" />
             {{ sort === 'date_desc' ? 'Newest first' : 'Oldest first' }}
           </button>
           <button
             type="button"
-            class="cursor-pointer rounded-lg border border-border px-4 py-2 text-sm hover:bg-raised"
+            class="flex h-9 cursor-pointer items-center gap-2 pr-4 pl-3 text-sm font-medium text-muted hover:text-white"
+            @click="header?.focusSearch()"
+          >
+            <IconSearch aria-hidden="true" /> Search
+          </button>
+          <label
+            class="relative flex h-9 items-center gap-2 rounded-lg pr-4 pl-3 text-sm font-medium focus-within:outline-2 focus-within:outline-primary hover:text-white"
+            :class="typeFilter ? 'text-white' : 'text-muted'"
+          >
+            <IconFilter aria-hidden="true" />
+            {{ TYPE_OPTIONS.find((o) => o.value === typeFilter && o.value)?.label ?? 'Filter' }}
+            <select
+              v-model="typeFilter"
+              aria-label="Filter by type"
+              class="absolute inset-0 cursor-pointer opacity-0 scheme-dark"
+            >
+              <option v-for="option in TYPE_OPTIONS" :key="option.value" :value="option.value">
+                {{ option.label }}
+              </option>
+            </select>
+          </label>
+          <button
+            type="button"
+            class="h-9 cursor-pointer rounded-lg border border-border-strong bg-raised px-6 text-sm font-medium text-soft hover:text-white"
             @click="reviewOpen = true"
           >
             Submit review
@@ -182,10 +229,11 @@ function toggleTab(next: ReviewStatus) {
       </p>
       <p v-else-if="loading && !items.length" class="text-sm text-muted">Loading media…</p>
       <p v-else-if="!items.length" class="text-sm text-muted">No media found.</p>
+      <p v-else-if="!visibleItems.length" class="text-sm text-muted">No loaded files match.</p>
 
-      <div v-else class="columns-1 gap-4 sm:columns-2 lg:columns-3 xl:columns-4">
+      <div v-else class="columns-1 gap-1 sm:columns-2 lg:columns-3 xl:columns-4">
         <MediaTile
-          v-for="item in items"
+          v-for="item in visibleItems"
           :key="item.id"
           :item="item"
           :selected="selectedIds.includes(item.id)"
@@ -195,6 +243,10 @@ function toggleTab(next: ReviewStatus) {
           @download="(id) => download([id])"
         />
       </div>
+
+      <p v-if="filtering && hasMore" class="text-center text-xs text-muted" role="status">
+        Searching the {{ items.length }} loaded files. Load more to include the rest.
+      </p>
 
       <div v-if="hasMore && items.length" class="flex justify-center">
         <button
@@ -209,8 +261,8 @@ function toggleTab(next: ReviewStatus) {
     </main>
 
     <MediaViewer
-      v-if="openMediaId && items.some((i) => i.id === openMediaId)"
-      :items="items"
+      v-if="openMediaId && visibleItems.some((i) => i.id === openMediaId)"
+      :items="visibleItems"
       :media-id="openMediaId"
       :project-name="project?.name ?? ''"
       @close="openMedia(undefined)"
@@ -233,7 +285,7 @@ function toggleTab(next: ReviewStatus) {
       :project-id="projectId"
       :project-name="project?.name ?? 'this project'"
       @close="uploadOpen = false"
-      @uploaded="load"
+      @uploaded="refresh"
     />
   </div>
 </template>

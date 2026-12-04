@@ -18,6 +18,9 @@
   --color-success: #298459;
   --color-warning: #a46a0a;
   --color-danger: #f14158;
+  --color-danger-strong: #b62a3c;
+  --color-panel: #2e2e32;
+  --color-soft: #e5e4e7;
 }
 
 html,

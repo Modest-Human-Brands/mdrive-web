@@ -1,6 +1,14 @@
 <script setup lang="ts">
+import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAccessStore } from '@/stores/access'
+
+/** The search field shows only on pages that give it a placeholder. */
+defineProps<{ searchPlaceholder?: string }>()
+const search = defineModel<string>('search', { default: '' })
+
+const searchInput = ref<HTMLInputElement>()
+defineExpose({ focusSearch: () => searchInput.value?.focus() })
 
 const access = useAccessStore()
 const router = useRouter()
@@ -11,19 +19,30 @@ function changeAccess() {
 </script>
 
 <template>
-  <header class="flex items-center justify-between gap-4 px-6 py-4">
+  <header class="flex flex-wrap items-center justify-between gap-4 px-6 py-4">
     <RouterLink to="/projects" class="flex items-center gap-2 font-medium">
       <span class="grid size-6 place-items-center rounded bg-white text-xs font-bold text-black">
         M
       </span>
       MDrive
     </RouterLink>
-    <nav class="hidden text-sm font-medium sm:block">
-      <RouterLink to="/projects">Projects</RouterLink>
-    </nav>
+    <div class="order-last flex w-full items-center justify-center gap-6 sm:order-none sm:w-auto">
+      <input
+        v-if="searchPlaceholder"
+        ref="searchInput"
+        v-model="search"
+        type="search"
+        :placeholder="searchPlaceholder"
+        :aria-label="searchPlaceholder"
+        class="h-9 w-full rounded-lg border border-white/10 bg-white/5 px-3 text-sm outline-none placeholder:text-muted focus:border-primary sm:w-52 md:w-80"
+      />
+      <nav class="hidden text-sm font-medium sm:block">
+        <RouterLink to="/projects">Projects</RouterLink>
+      </nav>
+    </div>
     <button
       type="button"
-      class="cursor-pointer rounded-md border border-border px-4 py-2 text-sm hover:bg-raised"
+      class="max-w-40 cursor-pointer truncate rounded-lg border border-border-strong bg-raised px-4 py-2 text-sm text-soft hover:text-white"
       title="Change access details"
       @click="changeAccess"
     >

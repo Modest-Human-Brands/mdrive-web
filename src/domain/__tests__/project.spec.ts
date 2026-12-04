@@ -11,7 +11,8 @@ describe('project domain', () => {
 
   it('maps status to a tone', () => {
     expect(statusTone('Delivered')).toBe('success')
-    expect(statusTone('shoot')).toBe('info')
+    expect(statusTone('shoot')).toBe('neutral')
+    expect(statusTone('Edit')).toBe('info')
     expect(statusTone('Draft')).toBe('neutral')
   })
 

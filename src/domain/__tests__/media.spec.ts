@@ -5,8 +5,10 @@ import {
   canReview,
   cssAspectRatio,
   detailRows,
+  filterMedia,
   formatDuration,
   formatProjectLine,
+  mediaStatusLabel,
   mediaStatusTone,
   nextStatus,
   reviewCounts,
@@ -64,7 +66,37 @@ describe('media domain', () => {
   it('maps tones', () => {
     expect(mediaStatusTone('rejected')).toBe('danger')
     expect(mediaStatusTone('approved')).toBe('success')
-    expect(mediaStatusTone('release')).toBe('info')
+    expect(mediaStatusTone('release')).toBe('success')
+    expect(mediaStatusTone('pending')).toBe('warning')
+  })
+  it('labels statuses as the design does', () => {
+    expect(mediaStatusLabel('release')).toBe('Released')
+    expect(mediaStatusLabel('rejected')).toBe('Not approved')
+  })
+})
+
+describe('filterMedia', () => {
+  const item = (id: string, type: 'photo' | 'video', filename: string, uploadedBy?: string) => ({
+    id,
+    type,
+    filename,
+    uploadedBy,
+    url: 'u',
+    status: 'pending' as const,
+    metadata: {},
+  })
+  const items = [item('a', 'photo', 'Desert_01.jpg', 'Maya'), item('b', 'video', 'Reel.mp4')]
+  const ids = (list: { id: string }[]) => list.map((i) => i.id)
+
+  it('matches filename or uploader, ignoring case', () => {
+    expect(ids(filterMedia(items, ' desert '))).toEqual(['a'])
+    expect(ids(filterMedia(items, 'maya'))).toEqual(['a'])
+    expect(ids(filterMedia(items, ''))).toEqual(['a', 'b'])
+  })
+
+  it('narrows by type', () => {
+    expect(ids(filterMedia(items, '', 'video'))).toEqual(['b'])
+    expect(ids(filterMedia(items, 'desert', 'video'))).toEqual([])
   })
 })
 
@@ -79,7 +111,7 @@ describe('toggleId', () => {
 })
 describe('formatDuration', () => {
   it('formats seconds and ignores unknown values', () => {
-    expect(formatDuration(69)).toBe('1:09')
+    expect(formatDuration(69)).toBe('01:09')
     expect(formatDuration(3723)).toBe('1:02:03')
     expect(formatDuration(null)).toBe('')
     expect(formatDuration(0)).toBe('')

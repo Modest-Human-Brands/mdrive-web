@@ -1,6 +1,6 @@
 export const MAX_FILE_BYTES = 4 * 1024 ** 3
 export const ACCEPT = 'image/jpeg,image/png,video/mp4,video/quicktime'
-export const ACCEPTED_LABEL = 'JPG, PNG, MP4, MOV · 4 GB each'
+export const ACCEPTED_LABEL = 'JPG, PNG, MP4, MOV · 4 GB max each'
 
 const ALLOWED = new Set(['image/jpeg', 'image/png', 'video/mp4', 'video/quicktime'])
 const EXT_MIME: Record<string, string> = {
@@ -36,4 +36,44 @@ export function formatBytes(bytes: number): string {
     i++
   }
   return `${value >= 10 ? Math.round(value) : value.toFixed(1)} ${units[i]}`
+}
+export interface UploadProgress {
+  files: number
+  /** Files whose bytes have all arrived */
+  sentFiles: number
+  failedFiles: number
+  totalBytes: number
+  sentBytes: number
+  percent: number
+}
+
+/** Totals for the progress card; failed files are left out of the bytes. */
+export function uploadProgress(
+  entries: readonly { file: { size: number }; status: string; progress: number }[],
+): UploadProgress {
+  let sentFiles = 0
+  let failedFiles = 0
+  let totalBytes = 0
+  let sentBytes = 0
+  for (const { file, status, progress } of entries) {
+    if (status === 'failed') {
+      failedFiles++
+      continue
+    }
+    const sent = status === 'done' || status === 'processing'
+    if (sent) sentFiles++
+    totalBytes += file.size
+    sentBytes += sent ? file.size : (file.size * progress) / 100
+  }
+  const percent = totalBytes ? Math.floor((sentBytes / totalBytes) * 100) : 0
+  return { files: entries.length, sentFiles, failedFiles, totalBytes, sentBytes, percent }
+}
+
+/** "3 min left", from bytes sent during `elapsedMs`; empty until there is enough to judge. */
+export function timeLeft(sentNow: number, remaining: number, elapsedMs: number): string {
+  if (elapsedMs < 3000 || sentNow <= 0 || remaining <= 0) return ''
+  const seconds = (remaining / sentNow) * (elapsedMs / 1000)
+  if (seconds < 60) return 'less than 1 min left'
+  if (seconds < 3600) return `${Math.round(seconds / 60)} min left`
+  return `${Math.round(seconds / 3600)} h left`
 }

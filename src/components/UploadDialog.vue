@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, ref, toRef, watch } from 'vue'
-import { useUploader, type UploadEntry } from '@/composables/useUploader'
-import { ACCEPT, ACCEPTED_LABEL, formatBytes } from '@/domain/upload'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import type { UploadEntry } from '@/composables/useUploader'
+import { ACCEPT, ACCEPTED_LABEL } from '@/domain/upload'
+import { useUploadsStore } from '@/stores/uploads'
 import IconCloudUpload from '~icons/lucide/cloud-upload'
 import IconFilm from '~icons/lucide/film'
 import IconImage from '~icons/lucide/image'
@@ -10,38 +11,36 @@ import IconX from '~icons/lucide/x'
 const props = defineProps<{ open: boolean; projectId: string; projectName: string }>()
 const emit = defineEmits<{ close: []; uploaded: [] }>()
 
-const uploader = useUploader(toRef(props, 'projectId'))
-const { entries, pending, running, finished, hasUploaded, rejected } = uploader
+const uploads = useUploadsStore()
+const uploader = computed(() => uploads.forProject(props.projectId))
+const entries = computed(() => uploader.value.entries.value)
+const rejected = computed(() => uploader.value.rejected.value)
+const running = computed(() => uploader.value.running.value)
 
 const input = ref<HTMLInputElement>()
 const dragging = ref(false)
 
-const hasFailed = computed(() => entries.value.some((e) => e.status === 'failed'))
-const primaryLabel = computed(() => {
-  if (running.value) return 'Uploading…'
-  if (pending.value.length) return `Upload ${pending.value.length}`
-  if (hasFailed.value) return 'Retry failed'
-  return finished.value ? 'Continue' : 'Upload'
-})
-const primaryDisabled = computed(
-  () => running.value || (!pending.value.length && !hasFailed.value && !finished.value),
-)
+/** Files start uploading as soon as they are added. */
+function addFiles(files: File[]) {
+  const current = uploader.value
+  void current.start(current.add(files))
+}
 
 function onPick(e: Event) {
   const el = e.target as HTMLInputElement
-  uploader.add([...(el.files ?? [])])
+  addFiles([...(el.files ?? [])])
   el.value = ''
 }
 
 function onDrop(e: DragEvent) {
   dragging.value = false
-  uploader.add([...(e.dataTransfer?.files ?? [])])
+  addFiles([...(e.dataTransfer?.files ?? [])])
 }
 
 function chip(entry: UploadEntry): { text: string; cls: string } {
   switch (entry.status) {
     case 'ready':
-      return { text: 'Ready', cls: 'bg-border-strong' }
+      return { text: 'Starting', cls: 'bg-border-strong' }
     case 'uploading':
       return { text: `Uploading ${entry.progress}%`, cls: 'bg-info' }
     case 'processing':
@@ -49,38 +48,54 @@ function chip(entry: UploadEntry): { text: string; cls: string } {
     case 'done':
       return { text: 'Uploaded', cls: 'bg-success' }
     default:
-      return { text: 'Upload failed', cls: 'bg-danger' }
+      return { text: 'Upload failed', cls: 'bg-danger-strong' }
   }
 }
 
 function actionFor(entry: UploadEntry): { label: string; run: () => void } | null {
-  if (entry.status === 'failed') return { label: 'Retry', run: () => void uploader.retry(entry) }
-  if (entry.status === 'uploading') return { label: 'Cancel', run: () => uploader.remove(entry) }
+  const current = uploader.value
+  if (entry.status === 'failed') return { label: 'Retry', run: () => void current.retry(entry) }
   if (entry.status === 'processing') return null
-  return { label: 'Remove', run: () => uploader.remove(entry) }
+  const label = entry.status === 'done' ? 'Remove' : 'Cancel'
+  return { label, run: () => current.remove(entry) }
 }
 
-function primary() {
-  if (pending.value.length || hasFailed.value) return void uploader.start()
-  finish()
+/** Closes the dialog and leaves the uploads running, shown in the progress card. */
+function hide() {
+  if (running.value) uploads.cardOpen = true
+  else uploads.clearFinished(uploader.value)
+  emit('close')
 }
 
-function finish() {
-  if (hasUploaded.value) emit('uploaded')
-  close()
-}
-
-function close() {
-  uploader.reset()
+/** Stops whatever is still uploading and empties the list. */
+function cancel() {
+  const interrupted = running.value
+  uploader.value.reset()
+  // Some files may have arrived before the cancel.
+  if (interrupted) emit('uploaded')
   emit('close')
 }
 
 watch(
   () => props.open,
   (open) => {
-    if (!open) uploader.reset()
+    uploads.dialogOpen = open
+    if (open) uploads.cardOpen = false
   },
+  { immediate: true },
 )
+
+// Refresh the grid when this project's uploads finish, with the dialog open or not.
+watch(running, (now, before) => {
+  if (before && !now && uploader.value.hasUploaded.value) emit('uploaded')
+})
+
+// Leaving the project page with the dialog open keeps the uploads visible.
+onBeforeUnmount(() => {
+  if (!props.open) return
+  uploads.dialogOpen = false
+  uploads.cardOpen = running.value
+})
 </script>
 
 <template>
@@ -91,36 +106,38 @@ watch(
       role="dialog"
       aria-modal="true"
       aria-labelledby="upload-title"
-      @keydown.esc="close"
+      @keydown.esc="hide"
     >
-      <div class="w-full max-w-xl rounded-xl border border-border bg-raised shadow-2xl">
-        <div class="relative px-6 pt-6 text-center">
-          <h2 id="upload-title" class="text-lg font-semibold">Upload media</h2>
-          <p class="mt-1 text-sm text-muted">Add photos and videos to {{ projectName }}.</p>
-          <button
-            type="button"
-            class="absolute top-4 right-4 cursor-pointer text-muted hover:text-white"
-            aria-label="Close"
-            @click="close"
-          >
-            <IconX aria-hidden="true" />
-          </button>
-        </div>
+      <div
+        class="w-full max-w-lg overflow-hidden rounded-2xl border border-border-strong bg-raised shadow-2xl"
+      >
+        <div class="space-y-5 p-6">
+          <div class="relative space-y-1 text-center">
+            <h2 id="upload-title" class="text-xl font-medium">Upload media</h2>
+            <p class="text-sm text-muted">Add photos and videos to {{ projectName }}.</p>
+            <button
+              type="button"
+              class="absolute -top-1 -right-1 cursor-pointer text-muted hover:text-white"
+              aria-label="Close"
+              @click="hide"
+            >
+              <IconX aria-hidden="true" />
+            </button>
+          </div>
 
-        <div class="space-y-3 px-6 py-5">
           <div
-            class="grid place-items-center gap-2 rounded-lg border border-dashed px-4 py-8 text-center"
+            class="grid justify-items-center gap-1.5 rounded-xl border border-dashed px-6 py-4 text-center"
             :class="dragging ? 'border-primary bg-primary/10' : 'border-border-strong bg-canvas'"
             @dragover.prevent="dragging = true"
             @dragleave="dragging = false"
             @drop.prevent="onDrop"
           >
-            <IconCloudUpload class="size-6 text-muted" aria-hidden="true" />
-            <p class="text-sm font-medium">Drag and drop media to upload</p>
+            <IconCloudUpload class="text-[1.75rem]" aria-hidden="true" />
+            <p class="text-sm">Drag and drop media to upload</p>
             <p class="text-xs text-muted">or, click to browse ({{ ACCEPTED_LABEL }})</p>
             <button
               type="button"
-              class="mt-1 cursor-pointer rounded-md border border-border-strong px-4 py-2 text-sm hover:bg-raised"
+              class="cursor-pointer rounded-lg border border-border-strong bg-raised px-6 py-2 text-sm font-medium hover:bg-panel"
               @click="input?.click()"
             >
               Select files
@@ -136,26 +153,26 @@ watch(
             />
           </div>
 
-          <ul v-if="rejected.length" class="space-y-0.5 text-xs text-danger">
+          <ul v-if="rejected.length" class="space-y-0.5 text-xs text-danger" role="alert">
             <li v-for="line in rejected" :key="line">{{ line }}</li>
           </ul>
 
-          <ul v-if="entries.length" class="max-h-64 space-y-2 overflow-y-auto">
+          <ul v-if="entries.length" class="max-h-64 space-y-5 overflow-y-auto">
             <li
               v-for="entry in entries"
               :key="entry.key"
-              class="space-y-1.5 rounded-lg border border-border px-4 py-3"
+              class="rounded-xl border border-border-strong bg-canvas px-3.5 py-2.5"
+              data-test="file-row"
             >
-              <div class="flex items-center gap-3">
+              <div class="flex min-h-9 items-center gap-3">
                 <component
                   :is="entry.file.type.startsWith('video') ? IconFilm : IconImage"
-                  class="shrink-0 text-muted"
+                  class="shrink-0"
                   aria-hidden="true"
                 />
-                <span class="min-w-0 flex-1 truncate text-sm">{{ entry.file.name }}</span>
-                <span class="text-xs text-muted">{{ formatBytes(entry.file.size) }}</span>
+                <span class="min-w-0 truncate text-sm font-medium">{{ entry.file.name }}</span>
                 <span
-                  class="rounded-full px-2.5 py-1 text-xs font-medium text-white"
+                  class="shrink-0 rounded-full px-2 py-1 text-xs font-medium text-white"
                   :class="chip(entry).cls"
                 >
                   {{ chip(entry).text }}
@@ -163,45 +180,33 @@ watch(
                 <button
                   v-if="actionFor(entry)"
                   type="button"
-                  class="cursor-pointer text-sm text-muted hover:text-white"
+                  class="ml-auto shrink-0 cursor-pointer px-4 py-2 text-sm font-medium text-muted hover:text-white"
+                  :aria-label="`${actionFor(entry)!.label} ${entry.file.name}`"
                   @click="actionFor(entry)!.run()"
                 >
                   {{ actionFor(entry)!.label }}
                 </button>
-              </div>
-              <div
-                v-if="entry.status === 'uploading'"
-                class="h-1 overflow-hidden rounded bg-border"
-                role="progressbar"
-                :aria-valuenow="entry.progress"
-                aria-valuemin="0"
-                aria-valuemax="100"
-              >
-                <div
-                  class="h-full bg-primary transition-[width]"
-                  :style="{ width: `${entry.progress}%` }"
-                />
               </div>
               <p v-if="entry.error" class="text-xs text-danger">{{ entry.error }}</p>
             </li>
           </ul>
         </div>
 
-        <div class="flex items-center justify-between border-t border-border px-6 py-4">
+        <div class="flex items-center justify-between border-t border-border-strong px-6 py-4">
           <button
             type="button"
-            class="cursor-pointer rounded-md border border-border-strong px-4 py-2 text-sm hover:bg-canvas"
-            @click="close"
+            class="cursor-pointer rounded-lg border border-border-strong bg-raised px-6 py-2 text-sm font-medium text-soft hover:text-white"
+            @click="cancel"
           >
             Cancel
           </button>
           <button
             type="button"
-            :disabled="primaryDisabled"
-            class="cursor-pointer rounded-md bg-white px-4 py-2 text-sm font-medium text-canvas disabled:cursor-not-allowed disabled:opacity-40"
-            @click="primary"
+            :disabled="!entries.length"
+            class="cursor-pointer rounded-lg bg-white px-6 py-2 text-sm font-medium text-canvas disabled:cursor-not-allowed disabled:bg-panel disabled:text-muted"
+            @click="hide"
           >
-            {{ primaryLabel }}
+            Continue
           </button>
         </div>
       </div>

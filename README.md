@@ -6,19 +6,19 @@ Design source: Figma file "Modest Human Brands", page "Desktop - MDrive".
 
 ## Screens
 
-| Route                                        | Screen                                                                                                                  |
-| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `/` (first run)                              | Redirects to `/setup` until setup is finished (flag `mdrive:setup` in localStorage), then to `/projects`.               |
-| `/setup`                                     | Setup step 1 of 3: organization ID, user ID and API key. Stored only in this browser (localStorage).                    |
-| `/setup/storage`                             | Step 2: move your media. Pick a source and a different destination (R2, S3, Google Drive, this computer), or skip.      |
-| `/setup/storage/scope`, `/review`, `/moving` | What to move, review and start, progress. **Mocked**: no migration API exists yet, the run is simulated in the browser. |
-| `/setup/done`                                | Step 3: done, marks setup finished and opens the projects.                                                              |
-| `/access`                                    | Same form as setup step 1, used to reconnect (for example after a 401).                                                 |
-| `/projects`                                  | Projects grid with search and status filter (Shoot, Edit, Delivered).                                                   |
-| `/projects/:projectId`                       | Media grid (uploader, duration, version in the tile footer), review tabs, sort, upload dialog, Submit review.           |
-| `/projects/:projectId?media=ID`              | Full-screen viewer: filmstrip, zoom, pinned comments, file details and EXIF, approve/reject, download.                  |
+| Route                                        | Screen                                                                                                                                                          |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/` (first run)                              | Redirects to `/setup` until setup is finished (flag `mdrive:setup` in localStorage), then to `/projects`.                                                       |
+| `/setup`                                     | Setup step 1 of 3: organization ID, user ID and API key. Stored only in this browser (localStorage).                                                            |
+| `/setup/storage`                             | Step 2: move your media. Pick a source and a different destination (R2, S3, Google Drive, this computer), or skip.                                              |
+| `/setup/storage/scope`, `/review`, `/moving` | What to move, review and start, progress. **Mocked**: no migration API exists yet, the run is simulated in the browser.                                         |
+| `/setup/done`                                | Step 3: done, marks setup finished and opens the projects.                                                                                                      |
+| `/access`                                    | Same form as setup step 1, used to reconnect (for example after a 401).                                                                                         |
+| `/projects`                                  | Projects grid with search and status filter (Shoot, Edit, Delivered).                                                                                           |
+| `/projects/:projectId`                       | Media grid (uploader, duration, version in the tile footer), review tabs, sort, search and type filter, uploads that continue in the background, Submit review. |
+| `/projects/:projectId?media=ID`              | Full-screen viewer: filmstrip, zoom, comments (pinned or on the whole file) with threads, file details and EXIF, approve/reject, download.                      |
 
-If the API answers 401/403 the app returns to `/access` and asks for the details again. Setup steps after the first need saved access details; the review and moving steps need a valid source and destination, otherwise they go back to `/setup/storage`. To see setup again, clear the `mdrive:setup` key in localStorage.
+The user ID must be the id of your page in the Notion User database, and that user must be a Verified or Active member of the organization. If the API answers 401/403 (or 400 about `x-org-id` / `x-user-id`) the app returns to `/access`, shows the server reason and asks for the details again. Setup steps after the first need saved access details; the review and moving steps need a valid source and destination, otherwise they go back to `/setup/storage`. To see setup again, clear the `mdrive:setup` key in localStorage.
 
 ## Getting started
 
@@ -59,5 +59,5 @@ Unknown paths fall back to `index.html`, so deep links work.
 
 - Submit review needs the "Review Note" (text) and "Reviewed At" (date) columns on the Notion Projects database, and has not been run against real Notion yet.
 - Camera, lens and other EXIF rows stay empty until the media processor sends `metadata.exif` to the upload webhook.
-- Not built: bulk move/delete (endpoints exist, no design), creating projects, media search, video playback.
-- Comments are posted with the role "Client" (`DEFAULT_AUTHOR_ROLE`).
+- Not built: bulk move/delete (endpoints exist, no design), creating projects, server-side media search (the app filters only the files already loaded), video playback.
+- Comments are posted with the role "Client" (`DEFAULT_AUTHOR_ROLE`) and the User ID as the author name, so the timeline shows the Notion page id. Resolving, editing and deleting comments have no endpoint.

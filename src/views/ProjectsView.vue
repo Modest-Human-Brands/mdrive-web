@@ -12,7 +12,7 @@ onMounted(load)
 
 <template>
   <div class="min-h-screen">
-    <AppHeader />
+    <AppHeader v-model:search="search" search-placeholder="Search projects" />
 
     <main class="space-y-5 px-6 pb-12">
       <div class="flex flex-wrap items-end justify-between gap-4">
@@ -22,13 +22,6 @@ onMounted(load)
         </div>
 
         <div class="flex flex-wrap items-center gap-3">
-          <input
-            v-model="search"
-            type="search"
-            placeholder="Search projects"
-            aria-label="Search projects"
-            class="w-60 rounded-md border border-border bg-raised px-3 py-2 text-sm outline-none focus:border-primary"
-          />
           <div class="flex rounded-lg border border-border p-1" role="tablist">
             <button
               v-for="filter in STATUS_FILTERS"

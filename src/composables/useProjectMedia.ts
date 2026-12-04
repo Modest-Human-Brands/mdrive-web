@@ -71,6 +71,11 @@ export function useProjectMedia(projectId: Ref<string>) {
     await Promise.all([loadProject(), loadPage(1)])
   }
 
+  /** Reloads the counts and the first page without blanking the grid. */
+  async function refresh() {
+    await Promise.all([loadProject(), loadPage(1)])
+  }
+
   const actionError = ref<string | null>(null)
 
   /** Optimistically sets the status, rolls back on failure, then refreshes the counts. */
@@ -124,6 +129,7 @@ export function useProjectMedia(projectId: Ref<string>) {
     counts,
     hasMore,
     load,
+    refresh,
     loadMore,
     setStatus,
     download,

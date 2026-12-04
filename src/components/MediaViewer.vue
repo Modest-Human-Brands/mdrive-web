@@ -3,15 +3,29 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { MediaItem } from '@/api/projects'
 import { useComments } from '@/composables/useComments'
 import { useMediaDetail } from '@/composables/useMediaDetail'
-import { initial, nextZoom, timeAgo, toPercent, ZOOM_MAX, ZOOM_MIN } from '@/domain/comments'
+import {
+  anchorStyle,
+  initial,
+  nextZoom,
+  timeAgo,
+  timelineEntries,
+  toPercent,
+  ZOOM_MAX,
+  ZOOM_MIN,
+} from '@/domain/comments'
+import CommentAvatar from '@/components/CommentAvatar.vue'
+import CommentCard from '@/components/CommentCard.vue'
+import CommentComposer from '@/components/CommentComposer.vue'
+import CommentThread from '@/components/CommentThread.vue'
 import type { ReviewDecision } from '@/api/media'
 import RejectDialog from '@/components/RejectDialog.vue'
 import IconCheck from '~icons/lucide/check'
 import IconChevronLeft from '~icons/lucide/chevron-left'
 import IconChevronRight from '~icons/lucide/chevron-right'
-import IconDownload from '~icons/lucide/download'
+import IconDownload from '~icons/lucide/file-down'
 import IconMaximize from '~icons/lucide/maximize'
 import IconX from '~icons/lucide/x'
+import IconComment from '~icons/lucide/message-circle'
 import IconZoomIn from '~icons/lucide/zoom-in'
 import IconZoomOut from '~icons/lucide/zoom-out'
 import {
@@ -39,28 +53,85 @@ const { comments, loading, posting, error, post } = useComments(currentId)
 
 const zoom = ref(1)
 const stage = ref<HTMLElement>()
+/** A comment being written: at a new pin, or (from the viewer bar) about the whole file. */
 const pending = ref<{ x: number; y: number } | null>(null)
+const general = ref(false)
 const draft = ref('')
-const replyTo = ref<string | null>(null)
+/** Pin whose popover is open, and pin under the pointer */
+const openId = ref<string | null>(null)
+const hoverId = ref<string | null>(null)
+const threadDraft = ref('')
+/** Thread the panel's reply field answers; the latest one until another is picked */
+const selectedId = ref<string | null>(null)
 const replyDraft = ref('')
 const rejectOpen = ref(false)
 
+/** On a phone the stage is too short for a card at the pin, so it docks to the screen's bottom. */
+const phone = window.matchMedia?.('(max-width: 639px)')
+const narrow = ref(phone?.matches ?? false)
+const onPhoneChange = (e: MediaQueryListEvent) => (narrow.value = e.matches)
+const SHEET = 'fixed inset-x-3 bottom-3 z-50 flex justify-center'
+
+function closeComposer() {
+  pending.value = null
+  general.value = false
+  draft.value = ''
+}
+
+function closeThread() {
+  openId.value = null
+  threadDraft.value = ''
+}
+
 watch(currentId, () => {
   zoom.value = 1
-  pending.value = null
-  draft.value = ''
-  replyTo.value = null
+  closeComposer()
+  closeThread()
+  hoverId.value = null
+  selectedId.value = null
+  replyDraft.value = ''
   rejectOpen.value = false
 })
 
 const pins = computed(() => comments.value.filter((c) => c.coordinates))
+const openThread = computed(() => pins.value.find((c) => c.commentId === openId.value))
+const hovered = computed(() =>
+  hoverId.value === openId.value
+    ? undefined
+    : pins.value.find((c) => c.commentId === hoverId.value),
+)
+const entries = computed(() => timelineEntries(comments.value))
+const replyTarget = computed(
+  () =>
+    comments.value.find((c) => c.commentId === selectedId.value) ?? entries.value.at(-1)?.thread,
+)
+
+function showThread(id: string) {
+  closeComposer()
+  if (openId.value !== id) threadDraft.value = ''
+  openId.value = id
+  selectedId.value = id
+}
+
+/** Picks a timeline entry's thread to reply to, and opens its pin if it has one. */
+function selectThread(id: string) {
+  selectedId.value = id
+  if (pins.value.some((c) => c.commentId === id)) showThread(id)
+}
+
+function toggleGeneral() {
+  const open = !general.value
+  pending.value = null
+  closeThread()
+  general.value = open
+}
 
 const toneClass = computed(() =>
   current.value
     ? {
-        info: 'bg-info',
+        warning: 'bg-warning',
         success: 'bg-success',
-        danger: 'bg-danger',
+        danger: 'bg-danger-strong',
         neutral: 'bg-border-strong',
       }[mediaStatusTone(current.value.status)]
     : '',
@@ -81,6 +152,7 @@ function decide(decision: 'approved' | 'rejected') {
     rejectOpen.value = true
     return
   }
+  rejectOpen.value = false
   emit('decide', current.value.id, nextStatus(current.value.status, decision))
 }
 
@@ -101,21 +173,23 @@ function go(step: 1 | -1) {
 function placePin(e: MouseEvent) {
   const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
   if (rect.width <= 0 || rect.height <= 0) return
+  closeThread()
+  general.value = false
   pending.value = toPercent({ x: e.clientX, y: e.clientY }, rect)
 }
 
 async function submitComment() {
-  if (await post(draft.value, { coordinates: pending.value })) {
-    draft.value = ''
-    pending.value = null
-  }
+  if (await post(draft.value, { coordinates: pending.value })) closeComposer()
 }
 
-async function submitReply(parentId: string) {
-  if (await post(replyDraft.value, { parentId })) {
-    replyDraft.value = ''
-    replyTo.value = null
-  }
+async function submitThreadReply() {
+  if (!openId.value) return
+  if (await post(threadDraft.value, { parentId: openId.value })) threadDraft.value = ''
+}
+
+async function submitReply() {
+  if (!replyTarget.value) return
+  if (await post(replyDraft.value, { parentId: replyTarget.value.commentId })) replyDraft.value = ''
 }
 
 function onKey(e: KeyboardEvent) {
@@ -124,17 +198,24 @@ function onKey(e: KeyboardEvent) {
     if (e.key === 'Escape') target.blur()
     return
   }
-  if (e.key === 'Escape') emit('close')
-  else if (e.key === 'ArrowRight') go(1)
+  if (e.key === 'Escape') {
+    // Close what floats over the file first, then the viewer.
+    if (openId.value || pending.value || general.value) {
+      closeThread()
+      closeComposer()
+    } else emit('close')
+  } else if (e.key === 'ArrowRight') go(1)
   else if (e.key === 'ArrowLeft') go(-1)
 }
 
 onMounted(() => {
   window.addEventListener('keydown', onKey)
+  phone?.addEventListener('change', onPhoneChange)
   document.body.style.overflow = 'hidden'
 })
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKey)
+  phone?.removeEventListener('change', onPhoneChange)
   document.body.style.overflow = ''
 })
 </script>
@@ -176,7 +257,7 @@ onBeforeUnmount(() => {
       </ul>
 
       <!-- Stage -->
-      <div class="relative flex min-w-0 flex-1 flex-col rounded-xl bg-[#222226]">
+      <div class="relative flex min-w-0 flex-1 flex-col rounded-xl bg-panel">
         <div class="flex min-h-0 flex-1 items-center justify-center overflow-auto p-4">
           <div
             ref="stage"
@@ -191,32 +272,98 @@ onBeforeUnmount(() => {
               class="block max-h-[55vh] max-w-full select-none lg:max-h-[70vh]"
               draggable="false"
             />
-            <span
+            <button
               v-for="c in pins"
               :key="c.commentId"
-              class="absolute grid size-6 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-white bg-black text-xs font-medium"
+              type="button"
+              class="absolute grid size-7 -translate-x-1/2 -translate-y-1/2 cursor-pointer place-items-center rounded-full border-2 border-white bg-canvas text-xs font-medium"
+              :class="{ 'ring-2 ring-primary': c.commentId === openId }"
               :style="{ left: `${c.coordinates!.x}%`, top: `${c.coordinates!.y}%` }"
-              :title="c.text"
+              :aria-label="`Comment by ${c.author.name}: ${c.text}`"
+              :aria-expanded="c.commentId === openId"
               data-test="pin"
+              @click.stop="c.commentId === openId ? closeThread() : showThread(c.commentId)"
+              @mouseenter="hoverId = c.commentId"
+              @mouseleave="hoverId = null"
+              @focus="hoverId = c.commentId"
+              @blur="hoverId = null"
             >
               {{ initial(c.author.name) }}
-            </span>
-            <span
-              v-if="pending"
-              class="absolute size-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-dashed border-primary bg-primary/30"
-              :style="{ left: `${pending.x}%`, top: `${pending.y}%` }"
-              data-test="pending-pin"
-            />
+            </button>
+            <div
+              v-if="hovered"
+              class="pointer-events-none absolute z-10 w-70 max-w-[90vw] rounded-2xl border border-border-strong bg-canvas p-3 shadow-2xl"
+              :style="anchorStyle(hovered.coordinates!, zoom)"
+              data-test="pin-preview"
+            >
+              <CommentCard :comment="hovered" />
+            </div>
+            <Teleport to="body" :disabled="!narrow">
+              <div
+                v-if="openThread"
+                :class="narrow ? SHEET : 'absolute z-20'"
+                :style="narrow ? undefined : anchorStyle(openThread.coordinates!, zoom)"
+                @click.stop
+              >
+                <CommentThread
+                  v-model="threadDraft"
+                  :thread="openThread"
+                  :posting="posting"
+                  @close="closeThread"
+                  @submit="submitThreadReply"
+                />
+              </div>
+            </Teleport>
+            <template v-if="pending">
+              <span
+                class="absolute size-7 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-dashed border-primary bg-primary/30"
+                :style="{ left: `${pending.x}%`, top: `${pending.y}%` }"
+                data-test="pending-pin"
+              />
+              <Teleport to="body" :disabled="!narrow">
+                <div
+                  :class="narrow ? SHEET : 'absolute z-20 cursor-default'"
+                  :style="narrow ? undefined : anchorStyle(pending, zoom)"
+                  @click.stop
+                >
+                  <CommentComposer
+                    v-model="draft"
+                    class="max-w-[90vw]!"
+                    :posting="posting"
+                    @close="closeComposer"
+                    @submit="submitComment"
+                  />
+                </div>
+              </Teleport>
+            </template>
           </div>
         </div>
 
+        <div v-if="general" class="absolute inset-x-4 bottom-20 z-10 flex justify-center">
+          <CommentComposer
+            v-model="draft"
+            :posting="posting"
+            @close="closeComposer"
+            @submit="submitComment"
+          />
+        </div>
+
+        <RejectDialog
+          :open="rejectOpen"
+          :filename="current.filename"
+          :posting="posting"
+          :error="error"
+          @close="rejectOpen = false"
+          @submit="submitRejection"
+        />
+
         <div class="flex justify-center pb-4">
           <div
-            class="flex items-center gap-1 rounded-full border border-border bg-canvas px-3 py-2 text-sm"
+            class="flex items-center rounded-full border border-border-strong bg-canvas py-1.5 pr-1.5 pl-2 text-lg sm:gap-1"
           >
             <button
               type="button"
-              class="cursor-pointer px-2 hover:text-muted disabled:opacity-30"
+              class="grid size-8 cursor-pointer place-items-center rounded-full text-muted hover:text-white disabled:cursor-default disabled:opacity-30"
               :disabled="index <= 0"
               aria-label="Previous"
               @click="go(-1)"
@@ -225,17 +372,17 @@ onBeforeUnmount(() => {
             </button>
             <button
               type="button"
-              class="cursor-pointer px-2 hover:text-muted disabled:opacity-30"
+              class="grid size-8 cursor-pointer place-items-center rounded-full text-muted hover:text-white disabled:cursor-default disabled:opacity-30"
               :disabled="index >= items.length - 1"
               aria-label="Next"
               @click="go(1)"
             >
               <IconChevronRight aria-hidden="true" />
             </button>
-            <span class="mx-1 h-4 w-px bg-border" />
+            <span class="h-5 w-px bg-panel" />
             <button
               type="button"
-              class="cursor-pointer px-2 hover:text-muted disabled:opacity-30"
+              class="grid size-8 cursor-pointer place-items-center rounded-full text-muted hover:text-white disabled:cursor-default disabled:opacity-30"
               :disabled="zoom <= ZOOM_MIN"
               aria-label="Zoom out"
               @click="zoom = nextZoom(zoom, -1)"
@@ -244,7 +391,7 @@ onBeforeUnmount(() => {
             </button>
             <button
               type="button"
-              class="cursor-pointer px-2 hover:text-muted disabled:opacity-30"
+              class="grid size-8 cursor-pointer place-items-center rounded-full text-muted hover:text-white disabled:cursor-default disabled:opacity-30"
               :disabled="zoom >= ZOOM_MAX"
               aria-label="Zoom in"
               @click="zoom = nextZoom(zoom, 1)"
@@ -253,17 +400,28 @@ onBeforeUnmount(() => {
             </button>
             <button
               type="button"
-              class="cursor-pointer px-2 hover:text-muted"
-              aria-label="Fit to screen"
+              class="grid size-8 cursor-pointer place-items-center rounded-full text-muted hover:text-white disabled:cursor-default disabled:opacity-30"
               title="Fit to screen"
+              aria-label="Fit to screen"
               @click="zoom = 1"
             >
               <IconMaximize aria-hidden="true" />
             </button>
-            <span class="mx-1 h-4 w-px bg-border" />
+            <span class="h-5 w-px bg-panel" />
             <button
               type="button"
-              class="cursor-pointer px-2 hover:text-muted disabled:cursor-not-allowed disabled:opacity-30"
+              class="grid size-8 cursor-pointer place-items-center rounded-full hover:text-white"
+              :class="general ? 'bg-panel text-white' : 'text-muted'"
+              :aria-pressed="general"
+              title="Comment on the whole file"
+              aria-label="Add comment"
+              @click="toggleGeneral"
+            >
+              <IconComment aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              class="grid size-8 cursor-pointer place-items-center rounded-full text-muted hover:text-white disabled:cursor-default disabled:opacity-30"
               :disabled="!canDownload(current.status)"
               :title="canDownload(current.status) ? 'Download' : 'Available once released'"
               aria-label="Download"
@@ -272,10 +430,15 @@ onBeforeUnmount(() => {
               <IconDownload aria-hidden="true" />
             </button>
             <template v-if="canReview(current.status)">
+              <span class="h-5 w-px bg-panel" />
               <button
                 type="button"
-                class="cursor-pointer rounded-full px-2.5 py-1 hover:bg-danger/20"
-                :class="current.status === 'rejected' ? 'bg-danger text-white' : 'text-danger'"
+                class="grid size-8 cursor-pointer place-items-center rounded-full"
+                :class="
+                  current.status === 'rejected'
+                    ? 'bg-danger-strong text-white'
+                    : 'text-muted hover:bg-danger-strong/30 hover:text-white'
+                "
                 :aria-pressed="current.status === 'rejected'"
                 aria-label="Not approved"
                 @click="decide('rejected')"
@@ -284,12 +447,8 @@ onBeforeUnmount(() => {
               </button>
               <button
                 type="button"
-                class="cursor-pointer rounded-full px-2.5 py-1"
-                :class="
-                  current.status === 'approved'
-                    ? 'bg-primary text-white'
-                    : 'text-white hover:bg-primary/30'
-                "
+                class="grid size-9 cursor-pointer place-items-center rounded-full bg-primary text-white hover:bg-primary-hover"
+                :class="{ 'ring-2 ring-white': current.status === 'approved' }"
                 :aria-pressed="current.status === 'approved'"
                 aria-label="Approve"
                 @click="decide('approved')"
@@ -325,99 +484,56 @@ onBeforeUnmount(() => {
 
           <section aria-labelledby="activity-title" class="space-y-3">
             <h3 id="activity-title" class="text-sm font-medium">
-              Activity Timeline · {{ comments.length }}
+              Activity Timeline · {{ entries.length }}
             </h3>
             <p v-if="loading && !comments.length" class="text-xs text-muted">Loading…</p>
             <p v-else-if="!comments.length" class="text-xs text-muted">
               No comments yet. Click the image to pin one.
             </p>
-            <ul class="space-y-4">
-              <li v-for="c in comments" :key="c.commentId" class="space-y-2" data-test="comment">
-                <div class="flex gap-3">
-                  <span
-                    class="grid size-6 shrink-0 place-items-center rounded-full border border-white text-xs"
-                  >
-                    {{ initial(c.author.name) }}
-                  </span>
-                  <div class="min-w-0 text-sm">
-                    <p class="text-xs text-muted">
-                      {{ c.author.name }} · {{ c.author.role }} · {{ timeAgo(c.createdAt) }}
-                    </p>
-                    <p class="break-words">{{ c.text }}</p>
-                    <button
-                      type="button"
-                      class="cursor-pointer text-xs text-muted hover:text-white"
-                      @click="replyTo = replyTo === c.commentId ? null : c.commentId"
-                    >
-                      Reply
-                    </button>
-                  </div>
-                </div>
-                <ul v-if="c.replies.length" class="ml-9 space-y-2 border-l border-border pl-3">
-                  <li v-for="r in c.replies" :key="r.commentId" class="text-sm">
-                    <p class="text-xs text-muted">
-                      {{ r.author.name }} · {{ r.author.role }} · {{ timeAgo(r.createdAt) }}
-                    </p>
-                    <p class="break-words">{{ r.text }}</p>
-                  </li>
-                </ul>
-                <form
-                  v-if="replyTo === c.commentId"
-                  class="ml-9 flex gap-2"
-                  @submit.prevent="submitReply(c.commentId)"
+            <ul class="space-y-3">
+              <li v-for="e in entries" :key="e.comment.commentId" data-test="comment">
+                <button
+                  type="button"
+                  class="flex w-full cursor-pointer gap-2 rounded-lg text-left hover:bg-white/5"
+                  :aria-current="e.thread.commentId === replyTarget?.commentId"
+                  @click="selectThread(e.thread.commentId)"
                 >
-                  <input
-                    v-model="replyDraft"
-                    type="text"
-                    placeholder="Write a reply"
-                    aria-label="Reply"
-                    class="min-w-0 flex-1 rounded-md border border-border bg-canvas px-2 py-1 text-sm outline-none focus:border-primary"
-                  />
-                  <button
-                    type="submit"
-                    :disabled="posting || !replyDraft.trim()"
-                    class="cursor-pointer text-sm disabled:opacity-40"
-                  >
-                    Send
-                  </button>
-                </form>
+                  <CommentAvatar :name="e.comment.author.name" />
+                  <span class="block min-w-0 space-y-0.5">
+                    <span class="block text-xs break-words text-muted">
+                      {{ e.comment.author.name }} · {{ e.comment.author.role }} ·
+                      {{ timeAgo(e.comment.createdAt) }}
+                    </span>
+                    <span class="block text-sm break-words text-soft">{{ e.comment.text }}</span>
+                  </span>
+                </button>
               </li>
             </ul>
+            <p v-if="error" class="text-xs text-danger" role="alert">{{ error }}</p>
+            <form v-if="replyTarget" class="space-y-3 pt-1" @submit.prevent="submitReply">
+              <label class="flex flex-wrap items-center gap-2 border-b border-white/10 py-0.5">
+                <span class="flex max-w-full items-center gap-2 text-sm text-muted">
+                  <IconComment class="shrink-0 opacity-60" aria-hidden="true" />
+                  <span class="truncate">Reply to {{ replyTarget.author.name }}</span>
+                </span>
+                <input
+                  v-model="replyDraft"
+                  type="text"
+                  autocomplete="off"
+                  class="h-9 min-w-32 flex-1 rounded-lg border border-white/10 bg-white/5 px-2 text-sm outline-none focus:border-primary"
+                />
+              </label>
+              <button
+                type="submit"
+                :disabled="posting || !replyDraft.trim()"
+                class="h-9 cursor-pointer rounded-lg bg-white px-6 text-sm font-medium text-canvas disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {{ posting ? 'Posting…' : 'Reply' }}
+              </button>
+            </form>
           </section>
         </div>
-
-        <form class="mt-auto space-y-2 border-t border-border p-4" @submit.prevent="submitComment">
-          <p v-if="error" class="text-xs text-danger">{{ error }}</p>
-          <p v-if="pending" class="flex items-center justify-between text-xs text-muted">
-            Pinned at {{ pending.x }}%, {{ pending.y }}%
-            <button type="button" class="cursor-pointer underline" @click="pending = null">
-              Remove pin
-            </button>
-          </p>
-          <textarea
-            v-model="draft"
-            rows="2"
-            placeholder="Add a comment"
-            aria-label="Comment"
-            class="w-full resize-none rounded-md border border-border bg-canvas px-3 py-2 text-sm outline-none focus:border-primary"
-          />
-          <button
-            type="submit"
-            :disabled="posting || !draft.trim()"
-            class="w-full cursor-pointer rounded-md bg-white px-4 py-2 text-sm font-medium text-canvas disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            {{ posting ? 'Posting…' : 'Comment' }}
-          </button>
-        </form>
       </aside>
     </div>
-    <RejectDialog
-      :open="rejectOpen"
-      :filename="current.filename"
-      :posting="posting"
-      :error="error"
-      @close="rejectOpen = false"
-      @submit="submitRejection"
-    />
   </div>
 </template>
