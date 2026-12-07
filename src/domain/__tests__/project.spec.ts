@@ -3,6 +3,7 @@ import {
   formatDate,
   formatMediaCount,
   formatProjectsLine,
+  previewUrl,
   statusTone,
   toStage,
   todayIso,
@@ -52,5 +53,19 @@ describe('new project and stages', () => {
     expect(validateNewProject('a'.repeat(121), '2026-01-05')).toMatch(/120/)
     expect(validateNewProject('Spring shoot', '')).toBe('Pick a date.')
     expect(validateNewProject(' Spring shoot ', '2026-01-05')).toBeNull()
+  })
+
+  describe('previewUrl', () => {
+    it('builds the image path for a released slug', () => {
+      expect(previewUrl('photo-0001-0001-0001-001')).toMatch(
+        /\/media\/image\/w_480&f_auto&q_75\/photo-0001-0001-0001-001$/,
+      )
+    })
+
+    it('keeps the signed query of unreleased media as the URL query', () => {
+      expect(previewUrl('photo-0001-0001-0001-001?exp=1&sig=abc')).toMatch(
+        /\/photo-0001-0001-0001-001\?exp=1&sig=abc$/,
+      )
+    })
   })
 })

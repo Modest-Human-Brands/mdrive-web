@@ -44,9 +44,13 @@ export function formatProjectMeta(project: ProjectSummary): string {
   return [project.client?.name, formatDate(project.date)].filter(Boolean).join(' · ')
 }
 
-/** Transformed image served by the MDrive API (public route, IPX args). */
-export function previewUrl(slug: string, args = 'w_480&f_auto&q_75'): string {
-  return `${config.apiBaseUrl}/media/image/${args}/${encodeURIComponent(slug)}`
+/**
+ * Transformed image served by the MDrive API (IPX args). For media that is not released yet the API sends the slug with
+ * its signed query ("slug?exp=..&sig=.."), which `/media` requires; it is kept as the query of the URL.
+ */
+export function previewUrl(entry: string, args = 'w_480&f_auto&q_75'): string {
+  const [slug = '', query] = entry.split('?')
+  return `${config.apiBaseUrl}/media/image/${args}/${encodeURIComponent(slug)}${query ? `?${query}` : ''}`
 }
 export const PROJECT_STAGES = ['Plan', 'Shoot', 'Edit', 'Delivered'] as const
 
