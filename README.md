@@ -25,7 +25,7 @@ The user ID must be the id of your page in the Notion User database, and that us
 ```bash
 bun install
 cp .env.example .env.local
-bun run dev   # http://localhost:5173, proxies /api and /media to VITE_MDRIVE_API_URL
+bun run dev   # http://localhost:5173, proxies /api and /media to VITE_MDRIVE_WEB_API_URL
 ```
 
 Run the MDrive API first (default `http://localhost:3004`).
@@ -38,14 +38,14 @@ Run the MDrive API first (default `http://localhost:3004`).
 
 The container serves the built app with nginx on port 8080 and reverse-proxies `/api` and `/media` to the API, so the browser never needs CORS on the API (it sends none on `/api`).
 
-| Setting      | Where                | Purpose                                                                            |
-| ------------ | -------------------- | ---------------------------------------------------------------------------------- |
-| `SITE_URL`   | build arg            | Public URL of this app.                                                            |
-| `API_ORIGIN` | container env (`-e`) | MDrive API origin to proxy to, no trailing slash (e.g. `https://api.example.com`). |
+| Setting                 | Where                | Purpose                                                                            |
+| ----------------------- | -------------------- | ---------------------------------------------------------------------------------- |
+| `SITE_URL`              | build arg            | Public URL of this app.                                                            |
+| `MDRIVE_WEB_API_ORIGIN` | container env (`-e`) | MDrive API origin to proxy to, no trailing slash (e.g. `https://api.example.com`). |
 
 ```bash
 bun run docker:build
-docker run -p 2000:8080 -e API_ORIGIN=http://host.docker.internal:3004 mdrive-web:dev
+docker run -p 2000:8080 -e MDRIVE_WEB_API_ORIGIN=http://host.docker.internal:3004 mdrive-web:dev
 ```
 
 Unknown paths fall back to `index.html`, so deep links work.

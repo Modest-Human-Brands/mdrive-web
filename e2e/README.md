@@ -29,7 +29,7 @@ Stop with `docker compose -f e2e/docker-compose.yml down` (add `-v` to forget th
 
 ## Things to know
 
-- code-drive reads Notion into a cache (cron every 15 minutes in production). The harness syncs every 20 seconds (`NITRO_PRIVATE_SYNC_INTERVAL_SECONDS`) and once at start. Pages that code-drive itself writes reach its cache at once; only changes made in Notion directly wait for the next sync.
+- code-drive reads Notion into a cache (cron every 15 minutes in production). The harness syncs every 20 seconds (`NITRO_MDRIVE_PRIVATE_SYNC_INTERVAL_SECONDS`) and once at start. Pages that code-drive itself writes reach its cache at once; only changes made in Notion directly wait for the next sync.
 - Browser uploads go straight to `http://localhost:19090` (the presigned URL), so the bucket has a CORS rule (created by the `init` service).
 - Presigned downloads use `host.docker.internal:19090` so that both the code-drive container and the browser reach them (Docker Desktop adds that name to the host's hosts file).
 - GPU: `E2E_HW_ACCEL=auto docker compose ... up -d` (needs the NVIDIA runtime, see code-media's `docker-compose.gpu.yml`).

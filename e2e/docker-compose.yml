@@ -59,26 +59,26 @@ services:
     extra_hosts:
       - 'host.docker.internal:host-gateway'
     environment:
-      NITRO_PRIVATE_SERVER_VALIDATION_KEY: e2e-drive-key
-      NITRO_PRIVATE_SYNC_INTERVAL_SECONDS: '${E2E_SYNC_SECONDS:-20}'
+      NITRO_MDRIVE_PRIVATE_SERVER_VALIDATION_KEY: e2e-drive-key
+      NITRO_MDRIVE_PRIVATE_SYNC_INTERVAL_SECONDS: '${E2E_SYNC_SECONDS:-20}'
       NOTION_API_KEY: stub
       NOTION_API_BASE_URL: http://stub:3200
-      NITRO_PRIVATE_NOTION_DB_ID: '{"organization":"ds-organization","contact":"ds-contact","project":"ds-project","media":"ds-media","version":"ds-version"}'
-      NITRO_PRIVATE_MMEDIA_URL: http://mmedia:3111
-      NITRO_PRIVATE_MMEDIA_API_KEY: e2e-mmedia-key
+      NITRO_MDRIVE_PRIVATE_NOTION_DB_ID: '{"organization":"ds-organization","contact":"ds-contact","project":"ds-project","media":"ds-media","version":"ds-version"}'
+      NITRO_MDRIVE_PRIVATE_MMEDIA_URL: http://mmedia:3111
+      NITRO_MDRIVE_PRIVATE_MMEDIA_API_KEY: e2e-mmedia-key
       # Redirect target of /media/** (the browser follows it, so it must be reachable from the host)
-      NITRO_PRIVATE_MEDIA_REDIRECT_URL: http://localhost:13201
+      NITRO_MDRIVE_PRIVATE_MEDIA_REDIRECT_URL: http://localhost:13201
       # Presigned downloads are opened by the browser: use a host name the browser and the container both resolve
-      NITRO_PRIVATE_DRIVE_R2_ENDPOINT: http://host.docker.internal:19090
-      NITRO_PRIVATE_DRIVE_R2_BUCKET: e2e-drive
-      NITRO_PRIVATE_DRIVE_R2_ACCESS_KEY_ID: e2e-access-key
-      NITRO_PRIVATE_DRIVE_R2_SECRET_ACCESS_KEY: e2e-secret-key
-      NITRO_PRIVATE_DRIVE_R2_REGION: us-east-1
-      NITRO_PRIVATE_CDN_R2_ENDPOINT: http://host.docker.internal:19090
-      NITRO_PRIVATE_CDN_R2_BUCKET: e2e-cdn
-      NITRO_PRIVATE_CDN_R2_ACCESS_KEY_ID: e2e-access-key
-      NITRO_PRIVATE_CDN_R2_SECRET_ACCESS_KEY: e2e-secret-key
-      NITRO_PRIVATE_CDN_R2_REGION: us-east-1
+      NITRO_MDRIVE_PRIVATE_DRIVE_R2_ENDPOINT: http://host.docker.internal:19090
+      NITRO_MDRIVE_PRIVATE_DRIVE_R2_BUCKET: e2e-drive
+      NITRO_MDRIVE_PRIVATE_DRIVE_R2_ACCESS_KEY_ID: e2e-access-key
+      NITRO_MDRIVE_PRIVATE_DRIVE_R2_SECRET_ACCESS_KEY: e2e-secret-key
+      NITRO_MDRIVE_PRIVATE_DRIVE_R2_REGION: us-east-1
+      NITRO_MDRIVE_PRIVATE_CDN_R2_ENDPOINT: http://host.docker.internal:19090
+      NITRO_MDRIVE_PRIVATE_CDN_R2_BUCKET: e2e-cdn
+      NITRO_MDRIVE_PRIVATE_CDN_R2_ACCESS_KEY_ID: e2e-access-key
+      NITRO_MDRIVE_PRIVATE_CDN_R2_SECRET_ACCESS_KEY: e2e-secret-key
+      NITRO_MDRIVE_PRIVATE_CDN_R2_REGION: us-east-1
 
   mmedia:
     build:
@@ -118,7 +118,7 @@ services:
     ports:
       - '18080:8080'
     environment:
-      API_ORIGIN: http://drive:3004
+      MDRIVE_WEB_API_ORIGIN: http://drive:3004
 
 volumes:
   s3data:

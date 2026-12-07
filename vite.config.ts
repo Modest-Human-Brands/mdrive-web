@@ -8,9 +8,9 @@ import { VitePWA } from 'vite-plugin-pwa'
 import Icons from 'unplugin-icons/vite'
 
 // https://vite.dev/config/
-// Dev proxy target: VITE_MDRIVE_API_URL from .env/.env.local, else the API's default port.
+// Dev proxy target: VITE_MDRIVE_WEB_API_URL from .env/.env.local, else the API's default port.
 const apiTarget =
-  loadEnv('development', process.cwd(), 'VITE_').VITE_MDRIVE_API_URL || 'http://localhost:3004'
+  loadEnv('development', process.cwd(), 'VITE_').VITE_MDRIVE_WEB_API_URL || 'http://localhost:3004'
 
 export default defineConfig({
   staged: {
