@@ -1,0 +1,6 @@
+# Sourced by the nginx entrypoint before the config template is rendered.
+# The proxy target is MDRIVE_WEB_API_ORIGIN; VITE_MDRIVE_WEB_API_URL is accepted as the same address, so one
+# set of variables works for the dev server and the container.
+MDRIVE_WEB_API_ORIGIN="${MDRIVE_WEB_API_ORIGIN:-${VITE_MDRIVE_WEB_API_URL:-http://host.docker.internal:3004}}"
+MDRIVE_WEB_API_ORIGIN="${MDRIVE_WEB_API_ORIGIN%/}"
+export MDRIVE_WEB_API_ORIGIN

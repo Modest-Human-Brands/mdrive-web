@@ -38,10 +38,12 @@ Run the MDrive API first (default `http://localhost:3004`).
 
 The container serves the built app with nginx on port 8080 and reverse-proxies `/api` and `/media` to the API, so the browser never needs CORS on the API (it sends none on `/api`).
 
-| Setting                 | Where                | Purpose                                                                            |
-| ----------------------- | -------------------- | ---------------------------------------------------------------------------------- |
-| `SITE_URL`              | build arg            | Public URL of this app.                                                            |
-| `MDRIVE_WEB_API_ORIGIN` | container env (`-e`) | MDrive API origin to proxy to, no trailing slash (e.g. `https://api.example.com`). |
+| Setting (container env, read at every start) | Purpose                                                                                                                                                                                 |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MDRIVE_WEB_API_ORIGIN`                      | MDrive API origin nginx proxies `/api` and `/media` to, no trailing slash (e.g. `http://drive:3000` on the compose network). `VITE_MDRIVE_WEB_API_URL` is accepted as the same address. |
+| `VITE_MDRIVE_WEB_SITE_URL`                   | Public URL of this app, written to `/config.js` (`window.__MDRIVE_CONFIG__`).                                                                                                           |
+
+Nothing is baked into the image: `docker/runtime-config.sh` writes `/config.js` and `docker/api-origin.envsh` picks the proxy target when the container starts, so one image serves every environment. Restart the container after changing either value.
 
 ```bash
 bun run docker:build

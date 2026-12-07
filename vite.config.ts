@@ -150,6 +150,8 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,webp}'],
+        // Written per environment when the container starts; must never come from the cache.
+        globIgnores: ['config.js'],
       },
     }),
   ]),

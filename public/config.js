@@ -1,0 +1,1 @@
+window.__MDRIVE_CONFIG__ = {}

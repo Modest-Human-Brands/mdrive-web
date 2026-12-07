@@ -2,11 +2,7 @@ FROM oven/bun:1-alpine AS builder
 
 WORKDIR /app
 
-ARG SITE_URL
-
 COPY package.json bun.lock ./
-
-ENV VITE_MDRIVE_WEB_SITE_URL=$SITE_URL
 
 RUN bun install --frozen-lockfile
 
@@ -22,14 +18,17 @@ ARG BUILD_TIME
 COPY ./nginx.conf /etc/nginx/nginx.conf
 # Rendered to /etc/nginx/conf.d/default.conf at start-up (MDRIVE_WEB_API_ORIGIN is substituted)
 COPY ./docker/default.conf.template /etc/nginx/templates/default.conf.template
+# Runtime settings: the API origin for the proxy, and /config.js for the browser (written at every start)
+COPY ./docker/api-origin.envsh /docker-entrypoint.d/15-api-origin.envsh
+COPY ./docker/runtime-config.sh /docker-entrypoint.d/40-runtime-config.sh
+RUN chmod +x /docker-entrypoint.d/40-runtime-config.sh
 
 COPY --from=builder /app/dist /usr/share/nginx/html
 
 ENV NODE_ENV=production
 ENV VUE_APP_VERSION=$VERSION
 ENV VUE_APP_BUILD_TIME=$BUILD_TIME
-# Origin of the MDrive API that /api and /media are proxied to (no trailing slash)
-ENV MDRIVE_WEB_API_ORIGIN=http://host.docker.internal:3004
+# Runtime settings (container env): MDRIVE_WEB_API_ORIGIN (or VITE_MDRIVE_WEB_API_URL), VITE_MDRIVE_WEB_SITE_URL
 
 EXPOSE 8080
 
