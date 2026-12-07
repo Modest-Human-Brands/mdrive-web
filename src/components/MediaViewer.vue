@@ -5,7 +5,9 @@ import { useComments } from '@/composables/useComments'
 import { useMediaDetail } from '@/composables/useMediaDetail'
 import {
   anchorStyle,
+  formatTimecode,
   initial,
+  pinsAt,
   nextZoom,
   timeAgo,
   timelineEntries,
@@ -17,8 +19,15 @@ import CommentAvatar from '@/components/CommentAvatar.vue'
 import CommentCard from '@/components/CommentCard.vue'
 import CommentComposer from '@/components/CommentComposer.vue'
 import CommentThread from '@/components/CommentThread.vue'
+import VideoScrubBar from '@/components/VideoScrubBar.vue'
 import type { ReviewDecision } from '@/api/media'
 import RejectDialog from '@/components/RejectDialog.vue'
+import VersionCompare from '@/components/VersionCompare.vue'
+import VersionPopover from '@/components/VersionPopover.vue'
+import VersionUploadDialog from '@/components/VersionUploadDialog.vue'
+import { useVersions } from '@/composables/useVersions'
+import { comparePair } from '@/domain/versions'
+import IconPlus from '~icons/lucide/plus'
 import IconCheck from '~icons/lucide/check'
 import IconChevronLeft from '~icons/lucide/chevron-left'
 import IconChevronRight from '~icons/lucide/chevron-right'
@@ -43,6 +52,8 @@ const emit = defineEmits<{
   select: [id: string]
   decide: [id: string, status: ReviewDecision]
   download: [id: string]
+  /** A new version finished processing: the list must reload */
+  versioned: []
 }>()
 
 const index = computed(() => props.items.findIndex((i) => i.id === props.mediaId))
@@ -65,6 +76,13 @@ const threadDraft = ref('')
 const selectedId = ref<string | null>(null)
 const replyDraft = ref('')
 const rejectOpen = ref(false)
+
+/** Video playback: the element, its clock, and the time a pin was placed at */
+const video = ref<HTMLVideoElement>()
+const time = ref(0)
+const duration = ref(0)
+const playing = ref(false)
+const pendingTime = ref(0)
 
 /** On a phone the stage is too short for a card at the pin, so it docks to the screen's bottom. */
 const phone = window.matchMedia?.('(max-width: 639px)')
@@ -91,10 +109,42 @@ watch(currentId, () => {
   selectedId.value = null
   replyDraft.value = ''
   rejectOpen.value = false
+  time.value = 0
+  duration.value = 0
+  playing.value = false
 })
 
-const pins = computed(() => comments.value.filter((c) => c.coordinates))
-const openThread = computed(() => pins.value.find((c) => c.commentId === openId.value))
+const allPins = computed(() => comments.value.filter((c) => c.coordinates))
+/** On a video a pin shows only near the second it was placed at. */
+const pins = computed(() => (isVideo.value ? pinsAt(allPins.value, time.value) : allPins.value))
+const openThread = computed(() => allPins.value.find((c) => c.commentId === openId.value))
+const marks = computed(() =>
+  comments.value.flatMap((c) => (c.timecodeSec == null ? [] : [c.timecodeSec])),
+)
+const videoSrc = computed(() => {
+  const source = detail.value?.id === currentId.value ? detail.value : current.value
+  return source?.videoUrl ?? current.value?.videoUrl
+})
+
+function seek(seconds: number) {
+  if (!video.value) return
+  video.value.currentTime = seconds
+  time.value = seconds
+}
+
+function togglePlay() {
+  const el = video.value
+  if (!el) return
+  if (el.paused) void el.play().catch(() => (playing.value = false))
+  else el.pause()
+}
+
+/** Pins and general comments on a video carry the second they were made at. */
+function timecodeNow(): number | null {
+  if (!isVideo.value) return null
+  video.value?.pause()
+  return Math.round((video.value?.currentTime ?? time.value) * 10) / 10
+}
 const hovered = computed(() =>
   hoverId.value === openId.value
     ? undefined
@@ -116,7 +166,12 @@ function showThread(id: string) {
 /** Picks a timeline entry's thread to reply to, and opens its pin if it has one. */
 function selectThread(id: string) {
   selectedId.value = id
-  if (pins.value.some((c) => c.commentId === id)) showThread(id)
+  const at = comments.value.find((c) => c.commentId === id)?.timecodeSec
+  if (isVideo.value && at != null) {
+    video.value?.pause()
+    seek(at)
+  }
+  if (allPins.value.some((c) => c.commentId === id)) showThread(id)
 }
 
 function toggleGeneral() {
@@ -138,6 +193,43 @@ const toneClass = computed(() =>
 )
 
 const { detail } = useMediaDetail(currentId)
+
+const versions = useVersions(currentId)
+const historyOpen = ref(false)
+const compareFrom = ref<number | null>(null)
+const versionUploadOpen = ref(false)
+const currentVersion = computed(
+  () =>
+    versions.versions.value.find((v) => v.current)?.version ??
+    (versions.versions.value.length || 1),
+)
+const pair = computed(() =>
+  compareFrom.value === null ? null : comparePair(versions.versions.value, compareFrom.value),
+)
+const isVideo = computed(() => current.value?.type === 'video')
+
+watch(
+  currentId,
+  () => {
+    historyOpen.value = false
+    compareFrom.value = null
+    versionUploadOpen.value = false
+    void versions.load()
+  },
+  { immediate: true },
+)
+
+function startCompare(version: number) {
+  compareFrom.value = version
+  historyOpen.value = false
+}
+
+async function uploadVersion(file: File, note: string) {
+  if (await versions.upload(file, note)) {
+    versionUploadOpen.value = false
+    emit('versioned')
+  }
+}
 
 /** The detail response (with EXIF) once loaded, else the list item. */
 const rows = computed(() => {
@@ -175,11 +267,15 @@ function placePin(e: MouseEvent) {
   if (rect.width <= 0 || rect.height <= 0) return
   closeThread()
   general.value = false
+  pendingTime.value = timecodeNow() ?? 0
   pending.value = toPercent({ x: e.clientX, y: e.clientY }, rect)
 }
 
 async function submitComment() {
-  if (await post(draft.value, { coordinates: pending.value })) closeComposer()
+  const timecodeSec = pending.value ? pendingTime.value : timecodeNow()
+  const coordinates = pending.value
+  if (await post(draft.value, { coordinates, timecodeSec: isVideo.value ? timecodeSec : null }))
+    closeComposer()
 }
 
 async function submitThreadReply() {
@@ -200,10 +296,15 @@ function onKey(e: KeyboardEvent) {
   }
   if (e.key === 'Escape') {
     // Close what floats over the file first, then the viewer.
-    if (openId.value || pending.value || general.value) {
+    if (historyOpen.value) historyOpen.value = false
+    else if (compareFrom.value !== null) compareFrom.value = null
+    else if (openId.value || pending.value || general.value) {
       closeThread()
       closeComposer()
     } else emit('close')
+  } else if (e.key === ' ' && isVideo.value) {
+    e.preventDefault()
+    togglePlay()
   } else if (e.key === 'ArrowRight') go(1)
   else if (e.key === 'ArrowLeft') go(-1)
 }
@@ -241,7 +342,10 @@ onBeforeUnmount(() => {
 
     <div class="flex min-h-0 flex-1 flex-col gap-4 px-5 pb-5 lg:flex-row">
       <!-- Filmstrip -->
-      <ul class="hidden w-28 shrink-0 space-y-2 overflow-y-auto md:block" aria-label="Media">
+      <ul
+        class="hidden w-28 shrink-0 flex-col justify-center gap-2 overflow-y-auto md:flex"
+        aria-label="Media"
+      >
         <li v-for="item in items" :key="item.id">
           <button
             type="button"
@@ -254,11 +358,23 @@ onBeforeUnmount(() => {
             <img :src="item.url" alt="" loading="lazy" class="aspect-[4/3] w-full object-cover" />
           </button>
         </li>
+        <li>
+          <button
+            type="button"
+            class="grid aspect-[4/3] w-full cursor-pointer place-items-center rounded-lg border border-border-strong bg-raised text-xl text-muted hover:text-white"
+            aria-label="Upload a new version"
+            title="Upload a new version"
+            @click="versionUploadOpen = true"
+          >
+            <IconPlus aria-hidden="true" />
+          </button>
+        </li>
       </ul>
 
       <!-- Stage -->
       <div class="relative flex min-w-0 flex-1 flex-col rounded-xl bg-panel">
-        <div class="flex min-h-0 flex-1 items-center justify-center overflow-auto p-4">
+        <VersionCompare v-if="pair" :older="pair.older" :newer="pair.newer" :video="isVideo" />
+        <div v-else class="flex min-h-0 flex-1 items-center justify-center overflow-auto p-4">
           <div
             ref="stage"
             class="relative inline-block cursor-crosshair"
@@ -266,7 +382,24 @@ onBeforeUnmount(() => {
             data-test="stage"
             @click="placePin"
           >
+            <video
+              v-if="isVideo && videoSrc"
+              ref="video"
+              :src="videoSrc"
+              :poster="current.url"
+              preload="metadata"
+              playsinline
+              class="block max-h-[55vh] max-w-full select-none lg:max-h-[70vh]"
+              :aria-label="current.filename"
+              @loadedmetadata="duration = video?.duration ?? 0"
+              @durationchange="duration = video?.duration ?? 0"
+              @timeupdate="time = video?.currentTime ?? 0"
+              @play="playing = true"
+              @pause="playing = false"
+              @ended="playing = false"
+            />
             <img
+              v-else
               :src="current.url"
               :alt="current.filename"
               class="block max-h-[55vh] max-w-full select-none lg:max-h-[70vh]"
@@ -348,6 +481,20 @@ onBeforeUnmount(() => {
           />
         </div>
 
+        <div
+          v-if="historyOpen"
+          class="absolute inset-0 z-30 grid place-items-center"
+          @click.self="historyOpen = false"
+        >
+          <VersionPopover
+            :versions="versions.versions.value"
+            :status="current.status"
+            :can-compare="versions.versions.value.length > 1"
+            @compare="startCompare"
+            @close="historyOpen = false"
+          />
+        </div>
+
         <RejectDialog
           :open="rejectOpen"
           :filename="current.filename"
@@ -355,6 +502,16 @@ onBeforeUnmount(() => {
           :error="error"
           @close="rejectOpen = false"
           @submit="submitRejection"
+        />
+
+        <VideoScrubBar
+          v-if="isVideo && videoSrc && !pair"
+          :time="time"
+          :duration="duration"
+          :playing="playing"
+          :marks="marks"
+          @toggle="togglePlay"
+          @seek="seek"
         />
 
         <div class="flex justify-center pb-4">
@@ -475,6 +632,26 @@ onBeforeUnmount(() => {
             </span>
           </div>
 
+          <div class="flex items-center gap-2">
+            <button
+              type="button"
+              class="h-8 cursor-pointer rounded-lg border border-border-strong px-3 text-xs font-medium hover:bg-panel"
+              :aria-expanded="historyOpen"
+              data-test="version-button"
+              @click="historyOpen = !historyOpen"
+            >
+              Version {{ currentVersion }} · History
+            </button>
+            <button
+              v-if="pair"
+              type="button"
+              class="h-8 cursor-pointer rounded-lg bg-primary px-3 text-xs font-medium text-white hover:bg-primary-hover"
+              @click="compareFrom = null"
+            >
+              Exit compare
+            </button>
+          </div>
+
           <dl class="space-y-2 text-sm">
             <div v-for="row in rows" :key="row.label" class="flex justify-between gap-4">
               <dt class="text-muted">{{ row.label }}</dt>
@@ -501,6 +678,9 @@ onBeforeUnmount(() => {
                   <CommentAvatar :name="e.comment.author.name" />
                   <span class="block min-w-0 space-y-0.5">
                     <span class="block text-xs break-words text-muted">
+                      <template v-if="e.thread.timecodeSec != null"
+                        >{{ formatTimecode(e.thread.timecodeSec) }} ·
+                      </template>
                       {{ e.comment.author.name }} · {{ e.comment.author.role }} ·
                       {{ timeAgo(e.comment.createdAt) }}
                     </span>
@@ -535,5 +715,17 @@ onBeforeUnmount(() => {
         </div>
       </aside>
     </div>
+
+    <VersionUploadDialog
+      :open="versionUploadOpen"
+      :filename="current.filename"
+      :current-version="currentVersion"
+      :kind="current.type"
+      :state="versions.state.value"
+      :progress="versions.progress.value"
+      :error="versions.uploadError.value"
+      @close="((versionUploadOpen = false), versions.reset())"
+      @submit="uploadVersion"
+    />
   </div>
 </template>

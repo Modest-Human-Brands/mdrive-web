@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { isNotionPageId } from '@/domain/access'
 import { useAccessStore } from '@/stores/access'
 
@@ -19,10 +19,17 @@ const canSubmit = computed(
   () => !!form.organizationId.trim() && isNotionPageId(form.userId) && !!form.apiKey.trim(),
 )
 
-function submit() {
-  if (!canSubmit.value) return
+const checking = ref(false)
+const failure = ref('')
+
+/** Saves the details, then asks the API who this is so a wrong key or user shows here. */
+async function submit() {
+  if (!canSubmit.value || checking.value) return
   access.save({ ...form })
-  emit('saved')
+  checking.value = true
+  failure.value = (await access.loadProfile()) ?? ''
+  checking.value = false
+  if (!failure.value) emit('saved')
 }
 
 function disconnect() {
@@ -39,6 +46,13 @@ function disconnect() {
       role="alert"
     >
       The server rejected these details: {{ access.rejection }}
+    </p>
+    <p
+      v-else-if="failure"
+      class="rounded-md border border-danger/50 p-3 text-sm text-danger"
+      role="alert"
+    >
+      {{ failure }}
     </p>
 
     <label class="block space-y-1.5">
@@ -85,10 +99,10 @@ function disconnect() {
 
     <button
       type="submit"
-      :disabled="!canSubmit"
+      :disabled="!canSubmit || checking"
       class="w-full cursor-pointer rounded-lg bg-white px-6 py-2 text-sm font-medium text-canvas disabled:cursor-not-allowed disabled:opacity-40"
     >
-      Continue
+      {{ checking ? 'Checking…' : 'Continue' }}
     </button>
     <button
       v-if="access.isConfigured"

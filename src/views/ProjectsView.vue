@@ -3,9 +3,9 @@ import { onMounted } from 'vue'
 import AppHeader from '@/components/AppHeader.vue'
 import ProjectCard from '@/components/ProjectCard.vue'
 import { useProjects } from '@/composables/useProjects'
-import { STATUS_FILTERS } from '@/domain/project'
+import { STATUS_FILTERS, formatProjectsLine } from '@/domain/project'
 
-const { projects, totalItems, loading, error, status, search, load } = useProjects()
+const { projects, totals, loading, error, status, search, load } = useProjects()
 
 onMounted(load)
 </script>
@@ -18,7 +18,7 @@ onMounted(load)
       <div class="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 class="text-2xl font-semibold">Projects</h1>
-          <p class="text-xs text-muted">{{ totalItems }} projects</p>
+          <p class="text-xs text-muted">{{ formatProjectsLine(totals) }}</p>
         </div>
 
         <div class="flex flex-wrap items-center gap-3">

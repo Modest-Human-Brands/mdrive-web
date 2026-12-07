@@ -6,7 +6,7 @@ import type { StatusFilter } from '@/domain/project'
 
 export function useProjects() {
   const projects = ref<ProjectSummary[]>([])
-  const totalItems = ref(0)
+  const totals = ref({ projects: 0, awaitingReview: 0 })
   const loading = ref(false)
   const error = ref<string | null>(null)
   const status = ref<StatusFilter>('All')
@@ -28,7 +28,7 @@ export function useProjects() {
         controller.signal,
       )
       projects.value = result.data
-      totalItems.value = result.totalItems
+      totals.value = result.totals ?? { projects: result.totalItems, awaitingReview: 0 }
       loading.value = false
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return
@@ -41,5 +41,5 @@ export function useProjects() {
   watch(status, () => void load())
   watch(search, () => void debouncedLoad())
 
-  return { projects, totalItems, loading, error, status, search, load }
+  return { projects, totals, loading, error, status, search, load }
 }

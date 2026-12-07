@@ -8,6 +8,12 @@ import UploadDialog from '@/components/UploadDialog.vue'
 import { projectsApi } from '@/api/projects'
 import { useProjectMedia } from '@/composables/useProjectMedia'
 import ReviewDialog from '@/components/ReviewDialog.vue'
+import ReleaseBanner from '@/components/ReleaseBanner.vue'
+import ReleaseDialog from '@/components/ReleaseDialog.vue'
+import { useRelease } from '@/composables/useRelease'
+import { releaseRows } from '@/domain/release'
+import { useAccessStore } from '@/stores/access'
+import { useZipStore } from '@/stores/zip'
 import IconChevronLeft from '~icons/lucide/chevron-left'
 import IconArrowUpDown from '~icons/lucide/arrow-up-down'
 import IconFilter from '~icons/lucide/list-filter'
@@ -16,7 +22,9 @@ import type { MediaType } from '@/api/projects'
 import SelectionBar from '@/components/SelectionBar.vue'
 import {
   REVIEW_TABS,
+  ZIP_MAX_FILES,
   canDownload,
+  downloadMode,
   filterMedia,
   formatProjectLine,
   reviewTotals,
@@ -24,6 +32,7 @@ import {
   type ReviewStatus,
 } from '@/domain/media'
 
+const access = useAccessStore()
 const route = useRoute()
 const router = useRouter()
 const projectId = computed(() => String(route.params.projectId))
@@ -70,6 +79,30 @@ const TYPE_OPTIONS = [
   { value: 'audio', label: 'Audio' },
 ] as const
 
+const release = useRelease(projectId, refresh)
+const releaseOpen = ref(false)
+const rows = computed(() => releaseRows(release.overview.value))
+
+async function approveRelease(holdBack: string[]) {
+  const result = await release.release(holdBack)
+  releaseOpen.value = false
+  if (result) {
+    notice.value = `Release approved. ${result.summary.released} released${holdBack.length ? `, ${holdBack.length} held back` : ''}.`
+  }
+}
+
+async function undoRelease() {
+  const result = await release.undo()
+  if (result) notice.value = `Release undone. ${result.reverted} back to approved.`
+}
+
+/** Opens a file from the release dialog; its tab is the one that lists awaiting and held files. */
+function viewFromRelease(id: string) {
+  releaseOpen.value = false
+  status.value = 'awaiting'
+  openMedia(id)
+}
+
 const selected = ref<string[]>([])
 /** Only released media can be selected, and only while it is shown. */
 const selectedIds = computed(() =>
@@ -78,8 +111,16 @@ const selectedIds = computed(() =>
   ),
 )
 
+const zip = useZipStore()
+
+/** One file downloads as it is; several are zipped by the server. */
 async function downloadSelected() {
-  await download(selectedIds.value)
+  const ids = selectedIds.value
+  if (downloadMode(ids.length) === 'single') await download(ids)
+  else if (ids.length > ZIP_MAX_FILES) {
+    actionError.value = `A zip holds at most ${ZIP_MAX_FILES} files. Select fewer and download in parts.`
+    return
+  } else await zip.start(projectId.value, project.value?.name ?? 'Download', ids)
   selected.value = []
 }
 
@@ -97,14 +138,24 @@ async function submitReview(note: string) {
   notice.value = null
   try {
     await projectsApi.submitReview(projectId.value, note)
-    notice.value = 'Review sent to the team.'
+    if (access.isTeam) {
+      notice.value = 'Review recorded.'
+      return
+    }
+    // Approved files go to the team for release in the same step.
+    const sent = await release.requestApproved()
+    if (sent === null) return
+    notice.value =
+      sent > 0
+        ? `Review sent. ${sent} approved ${sent === 1 ? 'file is' : 'files are'} waiting for the team to approve the release.`
+        : 'Review sent to the team.'
   } catch (e) {
     actionError.value = e instanceof Error ? e.message : 'Could not submit the review.'
   }
 }
 
 onMounted(async () => {
-  await load()
+  await Promise.all([load(), release.load()])
   if (openMediaId.value) await ensureLoaded(openMediaId.value)
 })
 
@@ -185,6 +236,7 @@ function toggleTab(next: ReviewStatus) {
             </select>
           </label>
           <button
+            v-if="!access.isTeam"
             type="button"
             class="h-9 cursor-pointer rounded-lg border border-border-strong bg-raised px-6 text-sm font-medium text-soft hover:text-white"
             @click="reviewOpen = true"
@@ -201,6 +253,21 @@ function toggleTab(next: ReviewStatus) {
         </div>
       </div>
 
+      <ReleaseBanner
+        :overview="release.overview.value"
+        :team="access.isTeam"
+        :busy="release.busy.value"
+        @review="releaseOpen = true"
+        @undo="undoRelease"
+      />
+
+      <p
+        v-if="release.error.value"
+        class="rounded-md border border-danger/50 p-3 text-sm text-danger"
+        role="alert"
+      >
+        {{ release.error.value }}
+      </p>
       <p
         v-if="actionError"
         class="rounded-md border border-danger/50 p-3 text-sm text-danger"
@@ -269,6 +336,7 @@ function toggleTab(next: ReviewStatus) {
       @select="openMedia"
       @decide="setStatus"
       @download="(id) => download([id])"
+      @versioned="refresh"
     />
 
     <SelectionBar :count="selectedIds.length" @clear="selected = []" @download="downloadSelected" />
@@ -278,6 +346,15 @@ function toggleTab(next: ReviewStatus) {
       :totals="totals"
       @close="reviewOpen = false"
       @submit="submitReview"
+    />
+
+    <ReleaseDialog
+      :open="releaseOpen"
+      :rows="rows"
+      :busy="release.busy.value"
+      @close="releaseOpen = false"
+      @approve="approveRelease"
+      @view="viewFromRelease"
     />
 
     <UploadDialog

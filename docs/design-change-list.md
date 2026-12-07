@@ -76,12 +76,12 @@ Noticed, not changed: comments are saved with the User ID as the author name, wh
 
 code-drive now requires, on every `/api/**` call, an `x-user-id` that is a **Notion User page id** of a Verified or Active member of the organization (`server/middleware/org-user.ts`). The web already sends the header, but:
 
-| #   | Change needed                                                                                                                                                                  | API                                               |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------- |
-| 0.1 | **Done.** Access form: say that User ID is the Notion user page id and validate its format (today any text, placeholder "Your user id")                                        | no                                                |
-| 0.2 | **Done.** Errors: every 403 becomes "The API key was rejected" and sends the user to `/access`. Keep the server message so "Unknown organization" and "not a member" are shown | no                                                |
-| 0.3 | Header shows the raw user id; the design shows the person's name ("Sarah Connor")                                                                                              | yes (no endpoint returns the current user's name) |
-| 0.4 | Comments are saved with the raw user id as author name and a fixed role "Client", so pin initials come from the id                                                             | yes (same as 0.3)                                 |
+| #   | Change needed                                                                                                                                                                  | API |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --- |
+| 0.1 | **Done.** Access form: say that User ID is the Notion user page id and validate its format (today any text, placeholder "Your user id")                                        | no  |
+| 0.2 | **Done.** Errors: every 403 becomes "The API key was rejected" and sends the user to `/access`. Keep the server message so "Unknown organization" and "not a member" are shown | no  |
+| 0.3 | **Done (cycle 1).** Header shows the member's name from `GET /api/access` ("Account" while it loads)                                                                           | no  |
+| 0.4 | **Done (cycle 1).** The API sets the comment author (name and role) from the verified member; the web no longer sends one                                                      | no  |
 
 ## 1. New in Figma since the last comparison: Analytics section
 
@@ -125,22 +125,22 @@ code-drive now requires, on every `/api/**` call, an `x-user-id` that is a **Not
 | #   | Change                                                                                                                                  | API                             |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
 | 5.1 | Detail rows: Resolution as pixels ("1596 × 898", code shows "1080p"); no Type, Aspect ratio rows; Location and EXIF rows depend on data | pixels: yes                     |
-| 5.2 | Filmstrip vertically centred, with a "+" (new version) tile                                                                             | "+": yes                        |
+| 5.2 | **Done.** Filmstrip vertically centred, with a "+" (new version) tile                                                                   | "+": yes                        |
 | 5.3 | **Done.** Approve button is always filled purple and Reject is a white X (code colours them only by state and red)                      | no                              |
 | 5.4 | **Done.** Pin hover bubble (name, time, text)                                                                                           | no                              |
 | 5.5 | **Done.** Inline "Add a comment" composer at the pin; the always-visible composer at the panel bottom is gone                           | no                              |
 | 5.6 | Comment popover on a pin: thread, reply, close **done**; resolve and menu open                                                          | resolve and menu: yes           |
 | 5.7 | Timeline without per-item "Reply", "Reply to <name>" field below: **done**; entries show "on v2": open                                  | version: yes                    |
-| 5.8 | **Held.** Video: player, scrub bar with timecoded pins, "00:19 / 00:48", timecodes in the timeline (code shows a still image)           | playable URL and timecodes: yes |
+| 5.8 | **Done.** Video: player, scrub bar with timecoded pins, "00:19 / 00:48", timecodes in the timeline (code shows a still image)           | playable URL and timecodes: yes |
 | 5.9 | **Done.** Reject dialog: compact "Reason · visible to team" row over the stage (code: red-bordered textarea)                            | no                              |
 
 ## 6. Versions
 
-| #   | Change                                                                                 | API |
-| --- | -------------------------------------------------------------------------------------- | --- |
-| 6.1 | Version history popover (note, author, status, Compare, Details, timeline of versions) | yes |
-| 6.2 | Compare view, two versions side by side                                                | yes |
-| 6.3 | "Upload new version" dialog with a change note                                         | yes |
+| #   | Change                                                                                           | API |
+| --- | ------------------------------------------------------------------------------------------------ | --- |
+| 6.1 | **Done.** Version history popover (note, author, status, Compare, Details, timeline of versions) | yes |
+| 6.2 | **Done.** Compare view, two versions side by side                                                | yes |
+| 6.3 | **Done.** "Upload new version" dialog with a change note                                         | yes |
 
 ## 7. Review submit, release, download
 
@@ -180,14 +180,35 @@ Load more button, loading / empty / error states, "Disconnect" on the access for
 3. Two identical "Three things need you" frames.
 4. The "Assign project" frame repeats "Kapoor Engagement" and its description.
 
-## Suggested order (80/20)
+## Replan 2026-12-07 (12 cycles)
 
-| Cycle    | Content                                                             | Needs backend |
-| -------- | ------------------------------------------------------------------- | ------------- |
-| A (done) | 0.1, 0.2 (access errors with the new membership rule)               | no            |
-| B (done) | 2.1, 2.4, 3.1, 3.2, 3.3, 3.5, 5.3, 5.9, 7.1 colours (visual parity) | no            |
-| C (done) | 4.1, 4.2, 4.3 (upload)                                              | no            |
-| D (done) | 5.4 to 5.7 (pins and comments); 5.8 player held                     | partly        |
-| E        | 8.1 to 8.3 (setup parity)                                           | no            |
-| F        | 1.x Analytics, against a mock                                       | yes           |
-| G        | 7.x release flow, 6.x versions, 8.4 to 8.11                         | yes           |
+Cycle 1 done 2026-12-07: `GET /api/access` is called when the access form is submitted (a wrong key, user or organization shows there) and once after a reload; the header shows the name; the store knows the role (`isTeam`, used from cycle 4); awaiting and held statuses exist in the types, labels and tones; comments no longer send an author; the projects page shows "N projects · M awaiting your review" from the API totals. 68 tests, lint and build pass; checked in the browser against stubbed API data.
+
+Cycle 7 done 2026-12-07 (5.8): a video opens in a player (poster is the still, source is the new `videoUrl`), with a scrub bar under it: play/pause, seek, a dot per timecoded comment, "00:19 / 00:48" and "N timecoded pins". Clicking the picture pauses the video and places a pin; the comment stores the second (`timecodeSec`) with the x/y position, as does a comment on the whole file. A pin shows only within 2 seconds of its second; timeline entries start with "00:07 ·" and clicking one pauses and jumps there. Space plays and pauses. code-drive: `videoUrl` (list and detail, videos only) = `<origin>/media/video/s_1280x720/<slug>`, which the existing `/media` route redirects to the CDN; comment POST takes optional `timecodeSec`. Decisions without a design: 2-second pin window, a play/pause button left of the bar, 720p as the review size. Open: the real CDN must serve video at that path (the transform route in code-drive is still the temporary redirect). Checked in the harness: a real mp4 played (4 s), a pin at 00:02 was saved and came back with its timecode, the dot and the timeline entry appeared, and clicking the entry jumped to it.
+
+Cycle 6 done 2026-12-07 (6.1 to 6.3, 5.2): the "+" tile under the filmstrip opens "Upload new version" (drop or pick one file, optional "Changes" note, "Upload version N"; the file must be the same kind as the media; the dialog shows Uploading % then Processing, then the viewer reloads). A button "Version N · History" in the details panel opens the history popover over the stage: title "Version 3 · Current", time, change note, uploader, status chip, Compare, Details (file name and size), Back / Next with "3 / 3", timeline "v2 · Oct 20". Compare shows the picked version and the current one side by side (the current one against the previous when it is picked); "Exit compare" or Escape returns. Uses `GET /api/media/:id/versions` and `POST /api/media/:id/versions/upload`. Decisions without a design: the trigger is a button in the details panel (the design shows only the open popover); the status chip appears only on the current version because the API gives no status per version; a new version sets the media back to review (server rule). Not done: 5.7 "on v2" on comments (the comments API carries no version). Checked in the harness as the team user: uploaded a second photo as v2 with a note, history shows both versions with note and author, Details, Compare with both real presigned files.
+
+Cycle 5 done 2026-12-07 (7.5, 7.6): "Download N files" with 2 or more files starts a zip on the server (`POST /api/media/downloads/zip`, polled every 2 seconds); card at the bottom right: "Preparing download" (pulsing bar, "Zipping N files. Keep this tab open.") then "Download ready" (size, "The link is valid for 1 hour.", green bar, "Save zip"); a failed or expired zip shows the server reason; one file downloads directly; over 100 files is refused with a message. 7.6: the round check button stays and the purple border shows the selection. Differences from the design, forced by the API: no percentage or bytes-so-far (the bar pulses), the link is valid for 1 hour (design says 24), the zip name is shown as "<project>.zip" but the saved file name comes from the server. Checked in the harness: 3 released files zipped, the link returned a real 1.8 MB archive with the 3 original files.
+
+Cycle 4 done 2026-12-07 (7.2 to 7.4): Submit review now also requests release (POST release-request) for every approved file; banner above the grid (client: "Release requested" waiting text, team: same chip with "Review release"; after the decision "Released" with Undo release for the team, download text for the client; "Held back" when only held files remain); "Review release" dialog (check per awaiting file, held files shown unchecked and locked, View opens the file, "Approve release (n)"); tile chips Awaiting (amber), Held back (red), Released; new Awaiting tab (awaiting + held, code-drive `GET /media` takes `status=awaiting,held`); Submit review hidden for the team. Decided with the owner: Awaiting gets its own tab; one click does review and release request. Choices made without a design: requester shown as "The client"; Undo is a button in the banner, not the design's card; held files cannot be re-released except through Undo. Checked in the harness as client then team (request, hold back one, approve, undo); the client "Released" banner is covered by unit tests only.
+
+Cycle 3 done 2026-12-07 (harness in `e2e/`, see `e2e/README.md`): web, code-drive, code-media, RustFS and a Notion and media stub run in Docker. Checked in the browser against it: access form (wrong organization is rejected with the server message; the header then shows the member name), projects with counts, upload of 3 photos and 1 video through the real presign, storage event, mmedia processing and webhook into Notion, thumbnails from the processed files, viewer facts (uploader name from the server), pinned comment (author from the server), approve, reject with a reason, submit review (blocked while files are still in review, sent when all are decided), and a client being refused a team-only action (403). Found: (1) lists show the previous state until code-drive syncs Notion (cron every 15 minutes), so an upload or a decision is missing after a reload; fixed afterwards: code-drive `server/utils/notion.ts` writes each created or updated page into the cache at once (checked with the periodic sync off); (2) the service worker fails to register in the nginx build (`/sw.js` is not found); (3) video posters need the real CDN.
+
+Cycle 2 done 2026-12-07 (code in code-drive and code-media, not committed): mmedia now signs the browser upload URLs (`POST /upload/presign`) and builds the zips (`POST /zip`, `GET /zip/:jobId`, stored under `zip/`, removed after 8 hours); code-drive no longer needs write access to the drive bucket (it only reads), so its R2 token can be read-only. mmedia end-to-end suite passes on CPU (156 checks) and on the NVIDIA GPU; the code-drive Docker image builds and answers `/api/health`. The full chain (web, code-drive, mmedia, storage) is tested in cycle 3.
+
+Cycles A to D above are done. code-drive gained endpoints the web does not use yet: `GET /api/access` (name, client or team), release flow (request, release, undo, held), versions (list, upload), zip downloads, create and publish project, `awaitingReview` and `totals` on the project list, server-side comment author. Decided with the owner: test end to end against real code-drive and code-media (a test organization), fix the upload pipeline in the other two repos (patch plans, Docker, GPU with CPU fallback), play video through code-drive `/media/video/...`, and build create and publish project in the existing style.
+
+| Cycle         | Name                                                                                                                    | Edits                  | Needs                  |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------- | ---------------------- | ---------------------- |
+| 1 / 12 (done) | Sync web with the new API: access role and name, statuses awaiting and held, server-side comment author, project totals | web                    | no                     |
+| 2 / 12 (done) | Upload pipeline fixes in code-drive and code-media, tested in Docker                                                    | code-drive, code-media | patch plans            |
+| 3 / 12 (done) | Real backend harness and first end-to-end pass: setup, projects, upload, thumbnails, review, comments                   | web, fixes where found | cycle 2                |
+| 4 / 12 (done) | Release flow: request, Review release dialog, held, undo, banners, tile chips (7.2 to 7.4)                              | web                    | cycle 1                |
+| 5 / 12 (done) | Zip download and selection (7.5, 7.6)                                                                                   | web                    | no                     |
+| 6 / 12 (done) | Versions: history, compare, upload new version, filmstrip plus, on v2 (6.1 to 6.3, 5.2, 5.7)                            | web                    | cycle 3                |
+| 7 / 12 (done) | Video review: restore the media route, player, timecoded pins (5.8)                                                     | web, code-drive        | comment timecode field |
+| 8 / 12        | Create and publish project, project subtitle counts (no design yet)                                                     | web                    | no                     |
+| 9 / 12        | Setup parity (8.1 to 8.3)                                                                                               | web                    | no                     |
+| 10 / 12       | Analytics (1.x), against a mock                                                                                         | web                    | analytics API          |
+| 11 / 12       | Migration screens (8.4 to 8.11) and the real migration                                                                  | web                    | migration API          |
+| 12 / 12       | Full end-to-end browser pass of every feature, docs, release notes                                                      | web                    | all                    |

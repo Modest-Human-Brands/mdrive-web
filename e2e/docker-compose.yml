@@ -1,0 +1,125 @@
+# Whole MDrive chain on one machine, no cloud data:
+#   web (nginx)  ->  code-drive  ->  Notion stub (stub.ts)
+#                        |   ^
+#                        v   |  upload webhook
+#                     code-media  ->  RustFS (S3 stand-in for R2)
+# Start: docker compose -f e2e/docker-compose.yml up -d --build      Stop: docker compose -f e2e/docker-compose.yml down -v
+# Open http://localhost:18080 ; the access form takes the values in e2e/README.md.
+name: mdrive-e2e
+services:
+  s3:
+    image: rustfs/rustfs:latest
+    environment:
+      RUSTFS_ACCESS_KEY: e2e-access-key
+      RUSTFS_SECRET_KEY: e2e-secret-key
+    volumes:
+      - s3data:/data
+    ports:
+      - '19090:9000'
+
+  init:
+    image: amazon/aws-cli:latest
+    depends_on: [s3]
+    restart: 'no'
+    environment:
+      AWS_ACCESS_KEY_ID: e2e-access-key
+      AWS_SECRET_ACCESS_KEY: e2e-secret-key
+      AWS_DEFAULT_REGION: us-east-1
+    entrypoint: ['sh', '-c']
+    command:
+      - |
+        for i in $$(seq 1 30); do
+          aws --endpoint-url http://s3:9000 s3api create-bucket --bucket e2e-drive 2>/dev/null && break
+          aws --endpoint-url http://s3:9000 s3api head-bucket --bucket e2e-drive 2>/dev/null && break
+          sleep 2
+        done
+        aws --endpoint-url http://s3:9000 s3api create-bucket --bucket e2e-cdn 2>/dev/null || true
+        # The browser PUTs the file straight to the presigned URL from another origin.
+        aws --endpoint-url http://s3:9000 s3api put-bucket-cors --bucket e2e-drive --cors-configuration '{"CORSRules":[{"AllowedOrigins":["*"],"AllowedMethods":["GET","PUT","HEAD"],"AllowedHeaders":["*"],"ExposeHeaders":["ETag"]}]}' || echo "CORS not accepted by this S3"
+        echo buckets ready
+
+  stub:
+    image: oven/bun:1-debian
+    command: ['bun', '/app/stub.ts']
+    depends_on: [init]
+    volumes:
+      - ./stub.ts:/app/stub.ts:ro
+      - stubdata:/data
+    ports:
+      - '13200:3200'
+      - '13201:3201'
+
+  drive:
+    build:
+      context: ../../code-drive
+    image: mdrive:e2e
+    depends_on: [stub, mmedia]
+    ports:
+      - '13004:3004'
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    environment:
+      NITRO_PRIVATE_SERVER_VALIDATION_KEY: e2e-drive-key
+      NITRO_PRIVATE_SYNC_INTERVAL_SECONDS: '${E2E_SYNC_SECONDS:-20}'
+      NOTION_API_KEY: stub
+      NOTION_API_BASE_URL: http://stub:3200
+      NITRO_PRIVATE_NOTION_DB_ID: '{"organization":"ds-organization","contact":"ds-contact","project":"ds-project","media":"ds-media","version":"ds-version"}'
+      NITRO_PRIVATE_MMEDIA_URL: http://mmedia:3111
+      NITRO_PRIVATE_MMEDIA_API_KEY: e2e-mmedia-key
+      # Redirect target of /media/** (the browser follows it, so it must be reachable from the host)
+      NITRO_PRIVATE_MEDIA_REDIRECT_URL: http://localhost:13201
+      # Presigned downloads are opened by the browser: use a host name the browser and the container both resolve
+      NITRO_PRIVATE_DRIVE_R2_ENDPOINT: http://host.docker.internal:19090
+      NITRO_PRIVATE_DRIVE_R2_BUCKET: e2e-drive
+      NITRO_PRIVATE_DRIVE_R2_ACCESS_KEY_ID: e2e-access-key
+      NITRO_PRIVATE_DRIVE_R2_SECRET_ACCESS_KEY: e2e-secret-key
+      NITRO_PRIVATE_DRIVE_R2_REGION: us-east-1
+      NITRO_PRIVATE_CDN_R2_ENDPOINT: http://host.docker.internal:19090
+      NITRO_PRIVATE_CDN_R2_BUCKET: e2e-cdn
+      NITRO_PRIVATE_CDN_R2_ACCESS_KEY_ID: e2e-access-key
+      NITRO_PRIVATE_CDN_R2_SECRET_ACCESS_KEY: e2e-secret-key
+      NITRO_PRIVATE_CDN_R2_REGION: us-east-1
+
+  mmedia:
+    build:
+      context: ../../code-media
+    image: mmedia:e2e
+    stop_grace_period: 30s
+    depends_on: [s3, init]
+    ports:
+      - '18111:3111'
+    environment:
+      III_MMEDIA_API_KEY: e2e-mmedia-key
+      III_MMEDIA_DRIVE_API_KEY: e2e-drive-key
+      III_MMEDIA_DRIVE_URL: http://drive:3004
+      III_MMEDIA_SITE_URL: http://site.test
+      III_MMEDIA_CDN_HOST: http://cdn.test
+      III_MMEDIA_DRIVE_S3_ENDPOINT: http://s3:9000
+      III_MMEDIA_DRIVE_S3_PUBLIC_ENDPOINT: http://localhost:19090
+      III_MMEDIA_DRIVE_S3_BUCKET: e2e-drive
+      III_MMEDIA_DRIVE_S3_REGION: us-east-1
+      III_MMEDIA_DRIVE_S3_ACCESS_KEY_ID: e2e-access-key
+      III_MMEDIA_DRIVE_S3_SECRET_ACCESS_KEY: e2e-secret-key
+      III_MMEDIA_CDN_S3_ENDPOINT: http://s3:9000
+      III_MMEDIA_CDN_S3_BUCKET: e2e-cdn
+      III_MMEDIA_CDN_S3_REGION: us-east-1
+      III_MMEDIA_CDN_S3_ACCESS_KEY_ID: e2e-access-key
+      III_MMEDIA_CDN_S3_SECRET_ACCESS_KEY: e2e-secret-key
+      LIVEKIT_URL: http://livekit.invalid
+      LIVEKIT_API_KEY: test
+      LIVEKIT_API_SECRET: test-secret-test-secret-test-secret
+      III_MMEDIA_HW_ACCEL: ${E2E_HW_ACCEL:-off}
+
+  web:
+    build:
+      context: ..
+    image: mdrive-web:e2e
+    depends_on: [drive]
+    ports:
+      - '18080:8080'
+    environment:
+      API_ORIGIN: http://drive:3004
+
+volumes:
+  s3data:
+  stubdata:

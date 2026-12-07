@@ -29,7 +29,7 @@ export default defineConfig({
       browser: true,
       builtin: true,
     },
-    ignorePatterns: ['**/dist/**', '**/dist-ssr/**', '**/coverage/**'],
+    ignorePatterns: ['**/dist/**', '**/dist-ssr/**', '**/coverage/**', 'e2e/**'],
     rules: {
       'no-array-constructor': 'error',
       'typescript/ban-ts-comment': 'error',

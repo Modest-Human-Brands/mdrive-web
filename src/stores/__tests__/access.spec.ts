@@ -1,5 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vite-plus/test'
 import { createPinia, setActivePinia } from 'pinia'
+import { vi } from 'vite-plus/test'
+
+const whoAmI = vi.hoisted(() => vi.fn<(...args: unknown[]) => unknown>())
+vi.mock('@/api/access', () => ({ accessApi: { whoAmI } }))
 import { useAccessStore } from '../access'
 
 describe('access store', () => {
@@ -22,6 +26,30 @@ describe('access store', () => {
     useAccessStore().save({ organizationId: 'org', userId: 'u', apiKey: 'k' })
     setActivePinia(createPinia())
     expect(useAccessStore().apiKey).toBe('k')
+  })
+
+  it('loads who the API says is signed in', async () => {
+    whoAmI.mockResolvedValueOnce({
+      organization: { id: 'org' },
+      user: { id: 'u', name: 'Sarah Connor' },
+      role: 'team',
+      memberRole: 'Editor',
+    })
+    const access = useAccessStore()
+    expect(await access.loadProfile()).toBeNull()
+    expect(access.profile?.user.name).toBe('Sarah Connor')
+    expect(access.isTeam).toBe(true)
+    access.clear()
+    expect(access.profile).toBeNull()
+  })
+
+  it('returns the reason when the profile cannot be loaded', async () => {
+    const { ApiError } = await import('@/api/http')
+    whoAmI.mockRejectedValueOnce(new ApiError(403, 'Not a member of this organization'))
+    const access = useAccessStore()
+    expect(await access.loadProfile()).toBe('Not a member of this organization')
+    expect(access.profile).toBeNull()
+    expect(access.isTeam).toBe(false)
   })
 
   it('clears values', () => {

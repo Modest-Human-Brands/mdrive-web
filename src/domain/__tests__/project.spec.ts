@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { formatDate, formatMediaCount, statusTone } from '../project'
+import { formatDate, formatMediaCount, formatProjectsLine, statusTone } from '../project'
 
 describe('project domain', () => {
+  it('summarises the projects and what awaits review', () => {
+    expect(formatProjectsLine({ projects: 12, awaitingReview: 3 })).toBe(
+      '12 projects · 3 awaiting your review',
+    )
+    expect(formatProjectsLine({ projects: 1, awaitingReview: 0 })).toBe('1 project')
+  })
+
   it('formats media counts, omitting zeros and handling singular', () => {
     expect(formatMediaCount({ photo: 82, video: 20 })).toBe('82 photos · 20 videos')
     expect(formatMediaCount({ photo: 210, video: 0 })).toBe('210 photos')

@@ -1,14 +1,11 @@
 import { ref, watch, type Ref } from 'vue'
 import { ApiError } from '@/api/http'
 import { commentsApi, type Comment } from '@/api/comments'
-import { DEFAULT_AUTHOR_ROLE } from '@/domain/comments'
-import { useAccessStore } from '@/stores/access'
 
 const messageOf = (e: unknown) =>
   e instanceof ApiError ? e.message : 'Something went wrong. Try again.'
 
 export function useComments(mediaId: Ref<string | undefined>) {
-  const access = useAccessStore()
   const comments = ref<Comment[]>([])
   const loading = ref(false)
   const posting = ref(false)
@@ -37,7 +34,11 @@ export function useComments(mediaId: Ref<string | undefined>) {
   /** Adds a root comment (optionally pinned) or a reply; reloads the timeline. */
   async function post(
     text: string,
-    options: { coordinates?: { x: number; y: number } | null; parentId?: string } = {},
+    options: {
+      coordinates?: { x: number; y: number } | null
+      timecodeSec?: number | null
+      parentId?: string
+    } = {},
   ): Promise<boolean> {
     const id = mediaId.value
     const body = text.trim()
@@ -50,7 +51,9 @@ export function useComments(mediaId: Ref<string | undefined>) {
         text: body,
         parentId: options.parentId ?? null,
         coordinates: options.parentId ? null : (options.coordinates ?? null),
-        author: { name: access.userId, role: DEFAULT_AUTHOR_ROLE },
+        ...(options.parentId || options.timecodeSec == null
+          ? {}
+          : { timecodeSec: options.timecodeSec }),
       })
       await load()
       return true

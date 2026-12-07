@@ -10,6 +10,8 @@ export interface ProjectSummary {
   status: string
   client?: { name: string; avatar?: string }
   mediaCount: { photo: number; video: number }
+  /** Files in the project still waiting for the client's decision */
+  awaitingReview: number
   /** Media slugs usable with `previewUrl` */
   previewImages: string[]
 }
@@ -17,6 +19,8 @@ export interface ProjectSummary {
 export interface ProjectList {
   data: ProjectSummary[]
   totalItems: number
+  /** Counts over every matching project, not only this page */
+  totals: { projects: number; awaitingReview: number }
 }
 
 export interface ProjectListParams {
@@ -43,6 +47,33 @@ export const projectsApi = {
   mediaDetail: (mediaId: string, signal?: AbortSignal) =>
     request<MediaDetail>(`/media/${encodeURIComponent(mediaId)}`, { signal }),
 
+  /** Files in the release request and where each stands. */
+  releaseOverview: (projectId: string, signal?: AbortSignal) =>
+    request<ReleaseOverview>(`/projects/${encodeURIComponent(projectId)}/release-request`, {
+      signal,
+    }),
+
+  /** Client: asks for approved files to be released (they become awaiting). */
+  requestRelease: (projectId: string, mediaIds: string[]) =>
+    request<ReleaseOverview>(`/projects/${encodeURIComponent(projectId)}/release-request`, {
+      method: 'POST',
+      body: { mediaIds },
+    }),
+
+  /** Team: releases every awaiting file except the held-back ones. */
+  release: (projectId: string, holdBack: string[]) =>
+    request<ReleaseOverview>(`/projects/${encodeURIComponent(projectId)}/release`, {
+      method: 'POST',
+      body: { holdBack },
+    }),
+
+  /** Team: released and held files go back to approved. */
+  undoRelease: (projectId: string) =>
+    request<ReleaseOverview & { reverted: number }>(
+      `/projects/${encodeURIComponent(projectId)}/release`,
+      { method: 'DELETE' },
+    ),
+
   /** Records the client's review. 409 while any file is still pending. */
   submitReview: (projectId: string, note: string, signal?: AbortSignal) =>
     request<{
@@ -56,8 +87,26 @@ export const projectsApi = {
     }),
 }
 
+export interface ReleaseOverview {
+  projectId: string
+  summary: { awaiting: number; held: number; released: number }
+  items: {
+    mediaId: string
+    filename: string
+    state: 'approved' | 'awaiting' | 'held' | 'release'
+  }[]
+}
+
 export type MediaType = 'photo' | 'video' | 'audio'
-export type MediaStatus = 'plan' | 'pending' | 'approved' | 'rejected' | 'release' | 'archive'
+export type MediaStatus =
+  | 'plan'
+  | 'pending'
+  | 'approved'
+  | 'rejected'
+  | 'awaiting'
+  | 'held'
+  | 'release'
+  | 'archive'
 
 export interface ApprovalCounts {
   total: number
@@ -65,6 +114,8 @@ export interface ApprovalCounts {
   pending: number
   approved: number
   rejected: number
+  awaiting: number
+  held: number
   release: number
   archive: number
 }
@@ -91,6 +142,8 @@ export interface ProjectDetail {
 export interface MediaItem {
   id: string
   url: string
+  /** Playable file, videos only */
+  videoUrl?: string
   filename: string
   status: MediaStatus
   type: MediaType
@@ -123,7 +176,8 @@ export interface MediaList {
 }
 
 export interface MediaListParams {
-  status?: MediaStatus
+  /** One status, or several separated by commas ("awaiting,held") */
+  status?: string
   sort?: 'date_desc' | 'date_asc'
   page?: number
   limit?: number

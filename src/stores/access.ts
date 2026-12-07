@@ -1,5 +1,7 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
+import { accessApi, type Profile } from '@/api/access'
+import { ApiError } from '@/api/http'
 
 const STORAGE_KEY = 'mdrive:access'
 
@@ -58,8 +60,24 @@ export const useAccessStore = defineStore('access', () => {
   /** The API's reason for rejecting the saved details; shown on the access page. */
   const rejection = ref('')
 
+  /** Who the API says is signed in; filled by `loadProfile`. */
+  const profile = ref<Profile | null>(null)
+  const isTeam = computed(() => profile.value?.role === 'team')
+
+  /** Asks the API who this is. Returns the reason on failure, null on success. */
+  async function loadProfile(): Promise<string | null> {
+    try {
+      profile.value = await accessApi.whoAmI()
+      return null
+    } catch (e) {
+      profile.value = null
+      return e instanceof ApiError ? e.message : 'Something went wrong. Try again.'
+    }
+  }
+
   function save(next: Access) {
     rejection.value = ''
+    profile.value = null
     organizationId.value = next.organizationId.trim()
     userId.value = next.userId.trim()
     apiKey.value = next.apiKey.trim()
@@ -70,6 +88,7 @@ export const useAccessStore = defineStore('access', () => {
     organizationId.value = ''
     userId.value = ''
     apiKey.value = ''
+    profile.value = null
     try {
       localStorage.removeItem(STORAGE_KEY)
     } catch {
@@ -77,5 +96,16 @@ export const useAccessStore = defineStore('access', () => {
     }
   }
 
-  return { organizationId, userId, apiKey, isConfigured, rejection, save, clear }
+  return {
+    organizationId,
+    userId,
+    apiKey,
+    isConfigured,
+    rejection,
+    profile,
+    isTeam,
+    loadProfile,
+    save,
+    clear,
+  }
 })

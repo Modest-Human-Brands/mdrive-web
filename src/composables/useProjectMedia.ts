@@ -1,8 +1,8 @@
 import { computed, ref, watch, type Ref } from 'vue'
 import { ApiError } from '@/api/http'
 import { mediaApi, type ReviewDecision } from '@/api/media'
-import { projectsApi, type MediaItem, type MediaStatus, type ProjectDetail } from '@/api/projects'
-import { reviewCounts } from '@/domain/media'
+import { projectsApi, type MediaItem, type ProjectDetail } from '@/api/projects'
+import { reviewCounts, tabStatuses, type ReviewStatus } from '@/domain/media'
 
 const PAGE_SIZE = 24
 
@@ -28,7 +28,7 @@ export function useProjectMedia(projectId: Ref<string>) {
   const page = ref(1)
   const loading = ref(false)
   const error = ref<string | null>(null)
-  const status = ref<MediaStatus | undefined>(undefined)
+  const status = ref<ReviewStatus | undefined>(undefined)
   const sort = ref<'date_desc' | 'date_asc'>('date_desc')
 
   const counts = computed(() => (project.value ? reviewCounts(project.value.mediaSummary) : null))
@@ -44,7 +44,12 @@ export function useProjectMedia(projectId: Ref<string>) {
     try {
       const result = await projectsApi.media(
         projectId.value,
-        { status: status.value, sort: sort.value, page: next, limit: PAGE_SIZE },
+        {
+          status: status.value && tabStatuses(status.value),
+          sort: sort.value,
+          page: next,
+          limit: PAGE_SIZE,
+        },
         controller.signal,
       )
       items.value = next === 1 ? result.data : [...items.value, ...result.data]

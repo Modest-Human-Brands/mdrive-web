@@ -13,16 +13,24 @@ export const REVIEW_TABS = [
   { label: 'Review', status: 'pending' },
   { label: 'Approved', status: 'approved' },
   { label: 'Not Approved', status: 'rejected' },
+  { label: 'Awaiting', status: 'awaiting' },
   { label: 'Release', status: 'release' },
 ] as const satisfies readonly { label: string; status: MediaStatus }[]
 
 export type ReviewStatus = (typeof REVIEW_TABS)[number]['status']
+
+/** The Awaiting tab also holds the files the team held back. */
+export function tabStatuses(status: ReviewStatus): string {
+  return status === 'awaiting' ? 'awaiting,held' : status
+}
 
 const STATUS_LABEL: Record<MediaStatus, string> = {
   plan: 'Plan',
   pending: 'Review',
   approved: 'Approved',
   rejected: 'Not approved',
+  awaiting: 'Awaiting',
+  held: 'Held back',
   release: 'Released',
   archive: 'Archive',
 }
@@ -36,11 +44,13 @@ export type MediaTone = 'warning' | 'success' | 'danger' | 'neutral'
 export function mediaStatusTone(status: MediaStatus): MediaTone {
   switch (status) {
     case 'pending':
+    case 'awaiting':
       return 'warning'
     case 'approved':
     case 'release':
       return 'success'
     case 'rejected':
+    case 'held':
       return 'danger'
     default:
       return 'neutral'
@@ -57,6 +67,7 @@ export function reviewCounts(summary: ProjectDetail['mediaSummary']): Record<Rev
     pending: sumApproval(summary, 'pending'),
     approved: sumApproval(summary, 'approved'),
     rejected: sumApproval(summary, 'rejected'),
+    awaiting: sumApproval(summary, 'awaiting') + sumApproval(summary, 'held'),
     release: sumApproval(summary, 'release'),
   }
 }
@@ -126,6 +137,22 @@ export function toggleId(ids: readonly string[], id: string): string[] {
 /** "3 files · go to release" style label. */
 export function fileCount(n: number): string {
   return `${n} ${n === 1 ? 'file' : 'files'}`
+}
+
+/** A zip holds at most this many files (code-drive refuses more). */
+export const ZIP_MAX_FILES = 100
+
+/** One file is downloaded as it is; several are zipped. */
+export function downloadMode(count: number): 'single' | 'zip' {
+  return count > 1 ? 'zip' : 'single'
+}
+
+/** "The link is valid for 1 hour." from the link lifetime in seconds. */
+export function linkValidity(seconds?: number): string {
+  if (!seconds) return ''
+  const hours = Math.round(seconds / 3600)
+  const [n, unit] = hours >= 1 ? [hours, 'hour'] : [Math.max(1, Math.round(seconds / 60)), 'minute']
+  return `The link is valid for ${n} ${unit}${n === 1 ? '' : 's'}.`
 }
 
 /** Seconds as "01:09" or "1:02:03"; empty when unknown. */

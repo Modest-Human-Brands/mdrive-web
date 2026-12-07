@@ -46,7 +46,7 @@ function changeAccess() {
       title="Change access details"
       @click="changeAccess"
     >
-      {{ access.userId || 'Access' }}
+      {{ access.profile?.user.name || (access.isConfigured ? 'Account' : 'Access') }}
     </button>
   </header>
 </template>

@@ -41,8 +41,6 @@ export function nextZoom(current: number, direction: 1 | -1): number {
   return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, current + direction * ZOOM_STEP))
 }
 
-/** Role sent with comments until the access page captures one. */
-export const DEFAULT_AUTHOR_ROLE = 'Client'
 export interface TimelineEntry {
   comment: Comment | CommentReply
   /** Root comment a reply to this entry belongs to */
@@ -71,4 +69,28 @@ export function anchorStyle(point: { x: number; y: number }, zoom = 1) {
     transform: `translateX(-${point.x}%) scale(${1 / zoom})`,
     transformOrigin: `${point.x}% ${below ? '0' : '100%'}`,
   }
+}
+/** "00:19", or "1:02:03" past an hour. */
+export function formatTimecode(totalSeconds: number): string {
+  const s = Math.max(0, Math.floor(Number.isFinite(totalSeconds) ? totalSeconds : 0))
+  const h = Math.floor(s / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return h > 0 ? `${h}:${pad(m)}:${pad(s % 60)}` : `${pad(m)}:${pad(s % 60)}`
+}
+
+/** Seconds a pin stays on screen around its timecode while a video plays. */
+export const PIN_WINDOW_SEC = 2
+
+/** Pins to show at the playback time: comments without a timecode always, timed ones near it. */
+export function pinsAt<T extends { timecodeSec?: number | null }>(pins: T[], time: number): T[] {
+  return pins.filter(
+    (p) => p.timecodeSec == null || Math.abs(p.timecodeSec - time) <= PIN_WINDOW_SEC,
+  )
+}
+
+/** Position of a timecode on the scrub bar, 0 to 100. */
+export function scrubPercent(time: number, duration: number): number {
+  if (!(duration > 0)) return 0
+  return Math.min(100, Math.max(0, (time / duration) * 100))
 }

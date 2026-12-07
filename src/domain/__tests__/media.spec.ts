@@ -12,6 +12,8 @@ import {
   mediaStatusTone,
   nextStatus,
   reviewCounts,
+  downloadMode,
+  linkValidity,
   toggleId,
 } from '../media'
 
@@ -21,6 +23,8 @@ const approval = (o: Partial<Record<string, number>> = {}) => ({
   pending: 0,
   approved: 0,
   rejected: 0,
+  awaiting: 0,
+  held: 0,
   release: 0,
   archive: 0,
   ...o,
@@ -42,7 +46,13 @@ const summary: ProjectDetail['mediaSummary'] = {
 
 describe('media domain', () => {
   it('sums review counts across types', () => {
-    expect(reviewCounts(summary)).toEqual({ pending: 3, approved: 1, rejected: 0, release: 1 })
+    expect(reviewCounts(summary)).toEqual({
+      pending: 3,
+      approved: 1,
+      rejected: 0,
+      awaiting: 0,
+      release: 1,
+    })
   })
   it('formats the project line', () => {
     expect(formatProjectLine(summary)).toBe('3 photos · 2 videos · 3 awaiting your review')
@@ -155,5 +165,17 @@ describe('detailRows', () => {
 
   it('shows no EXIF rows when exif is null', () => {
     expect(label(detailRows({ ...base, exif: null }, () => ''))).not.toContain('Camera')
+  })
+
+  it('downloads one file directly and several as a zip', () => {
+    expect(downloadMode(1)).toBe('single')
+    expect(downloadMode(2)).toBe('zip')
+  })
+
+  it('words the link lifetime', () => {
+    expect(linkValidity(3600)).toBe('The link is valid for 1 hour.')
+    expect(linkValidity(86400)).toBe('The link is valid for 24 hours.')
+    expect(linkValidity(900)).toBe('The link is valid for 15 minutes.')
+    expect(linkValidity()).toBe('')
   })
 })

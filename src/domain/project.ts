@@ -32,6 +32,13 @@ export function formatDate(iso: string): string {
   return Number.isNaN(date.getTime()) ? '' : dateFormat.format(date)
 }
 
+/** "12 projects · 3 awaiting your review" */
+export function formatProjectsLine(totals: { projects: number; awaitingReview: number }): string {
+  const parts = [`${totals.projects} ${totals.projects === 1 ? 'project' : 'projects'}`]
+  if (totals.awaitingReview) parts.push(`${totals.awaitingReview} awaiting your review`)
+  return parts.join(' · ')
+}
+
 /** "Acme Studios · 10 May 2026" */
 export function formatProjectMeta(project: ProjectSummary): string {
   return [project.client?.name, formatDate(project.date)].filter(Boolean).join(' · ')

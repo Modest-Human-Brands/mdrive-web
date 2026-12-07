@@ -19,7 +19,7 @@ Latest full comparison (2026-12-04): `docs/design-change-list.md`. It adds the n
 - [x] Lucide icons in the viewer toolbar, tiles, back link and upload dialog (replaces text glyphs)
 - [x] Upload dialog polish: dropzone icon, per-file icon, "4 GB max each" hint
 - [x] Reject dialog: a reason is required; it is posted as a comment, then the status becomes rejected (undoing a rejection skips the dialog)
-- [x] Multi-select on released tiles with the bottom bar (N selected, Clear, Download N files); no zip yet, so each file downloads separately
+- [x] Multi-select on released tiles with the bottom bar (N selected, Clear, Download N files); one file downloads as it is, several as a zip (cycle 5)
 
 - [x] Access errors match the code-drive membership rule: User ID must be a Notion page id, and the server reason (for example "Unknown organization") is shown on the access page
 
@@ -37,25 +37,30 @@ Latest full comparison (2026-12-04): `docs/design-change-list.md`. It adds the n
 - [x] Upload dialog: uploading starts as soon as files are added; footer is Cancel and Continue
 - [x] Pin popovers on the stage: hover bubble (name, time, text), inline "Add a comment" composer at the pin, comment popover with Reply and close; Comment button in the viewer bar
 - [ ] Comment resolve and ⋯ menu (edit, delete): need endpoints in code-drive
-- [ ] Comment author name: today the Notion user page id is saved and shown
+- [x] Comment author: the API takes name and role from the verified member (`GET /api/access` gives the name shown in the header)
 - [x] Activity timeline: comments and replies in time order, "Reply to <name>" field below
 - [ ] Timeline entries and reply field show the version ("on v2"): comments need a version from code-drive
-- [ ] Project header subtitle shows "N projects, M awaiting your review" once the API provides the awaiting count (see below)
-- [ ] Release request banner and tile chips (Awaiting, Held back, Released) once the API provides those states (see below)
+- [x] Projects page subtitle "N projects · M awaiting your review" from the API totals
+- [x] Release request banner and tile chips (Awaiting, Held back, Released) (cycle 4)
 
 ## Needs API changes in code-drive first
 
 - [x] Submit review endpoint `POST /api/projects/:id/review` (409 while pending; stores note and time in Notion "Review Note" and "Reviewed At") and dialog connected. Not yet run against real Notion
-- [ ] Release flow: request release, team "Review release" dialog with per-file hold back, approve release, undo release; media states Awaiting and Held back; team vs client role on the access details
+- [x] Release flow (cycle 4): Submit review also requests release for the approved files; team sees "Review release" with per-file hold back, approve release and Undo release; new Awaiting tab (awaiting + held); Submit review is hidden for the team
+- [ ] Release banner names the requester ("Sarah Connor submitted a review"): the API gives no name, so the text says "The client"
+- [ ] Released files are not shown a "Release approved" card with Undo as in the design; Undo is a button in the banner
 - [x] Media metadata API: `GET /api/media/:id` returns size, createdAt, uploader, EXIF (null until the media processor sends them to the upload webhook as `metadata.sizeBytes`, `durationSec`, `uploadedBy`, `exif`). Frontend: the viewer panel loads it and lists size, created, uploader, version and EXIF rows when present
 - [x] Tile footer data API: list items carry `createdAt`, `version`, `sizeBytes`, `durationSec`, `uploadedBy`. Frontend: the tile footer shows uploader, video duration and version (resolution stays in the viewer)
-- [ ] Versions: history, compare view, "Upload new version" dialog with a change note, filmstrip "+" button
-- [ ] Video review (held): in-browser player with a timecoded scrub bar; needs a playable video URL and a comment `timecode` field from code-drive
+- [x] Versions (cycle 6): "+" tile in the filmstrip opens "Upload new version" (one file of the same kind, optional change note); "Version N · History" button opens the history popover (note, uploader, Compare, Details, Back/Next, timeline); Compare shows two versions side by side
+- [ ] Versions: the trigger button position is not in the design; a version has no status of its own (chip shows the media status on the current version only); compare shows two versions, no slider or overlay; thumbnails per version are the presigned original (large files load slowly)
+- [x] Video review (cycle 7): player, scrub bar with timecoded dots, pins that show near their second, timecode in the timeline; code-drive gives `videoUrl` and accepts `timecodeSec` on comments
+- [ ] Video: the real CDN must serve `/media/video/s_1280x720/<slug>` (code-drive still redirects every /media request); no thumbnail on the scrub bar; the 2 second pin window is a guess
 - [ ] Media search and filter query params on `GET /api/projects/:projectId/media`
 - [ ] Create project: "New project" button, dialog and endpoint
 - [ ] Bulk media selection for move and delete (endpoints exist, no design)
-- [ ] Zip download with preparing and ready states ("Save zip"); the API only returns one presigned URL per file today
-- [ ] Project list: per-project awaiting-review count for the subtitle
+- [x] Zip download (cycle 5): several selected files are zipped by the server (code-media builds it); card "Preparing download" then "Download ready" with "Save zip"; one file still downloads as it is; at most 100 files
+- [ ] Zip card has no percentage or "176 MB of 284 MB" (the API reports only preparing or ready, so the bar pulses); the saved file is named by the server, not "<project>.zip" (the link has no file name header)
+- [x] Project list returns `awaitingReview` per project and in `totals`
 
 ## Larger features designed but not started
 
@@ -65,3 +70,5 @@ Latest full comparison (2026-12-04): `docs/design-change-list.md`. It adds the n
 - [ ] Migration review steps: "Three things need you" screen, duplicates review (Compare, Duplicate Photo and Video), assign project for unassigned files, file names preview, "View migration log"
 - [ ] Setup design polish: the Storage frames use a three-tab header and the Access frame has no "Step 1 of 3" label, while the code uses one shared step shell; align the frames and the shell
 - [ ] Storage landing screen (Figma "Setup 2 of 3 · Storage"): list connected storages, Add storage, reachable after setup (today migration is only reachable during first-run setup)
+- [x] Lists were stale until the next code-drive sync: code-drive now writes every Notion page it creates or updates into its cache at once (checked with the sync turned off)
+- [ ] Service worker registration fails in the nginx build (`/sw.js` 404 or wrong type); check the vite PWA output and the nginx location

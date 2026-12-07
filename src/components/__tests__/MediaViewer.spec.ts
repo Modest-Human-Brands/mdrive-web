@@ -119,4 +119,55 @@ describe('MediaViewer comments', () => {
     await flushPromises()
     expect(posted()).toMatchObject({ text: 'overall', coordinates: null })
   })
+
+  it('shows timecoded pins on a video and sends the second with a new comment', async () => {
+    query.mockResolvedValue({
+      timelines: {
+        v1: [
+          comment('t1', 'Sarah', 1, { coordinates: { x: 20, y: 30 }, timecodeSec: 7 }),
+          comment('t2', 'Noor', 2, { coordinates: { x: 60, y: 40 }, timecodeSec: 31 }),
+        ],
+      },
+    })
+    create.mockResolvedValue({ comments: [] })
+    const wrapper = mount(MediaViewer, {
+      props: {
+        items: [
+          {
+            id: 'v1',
+            url: '/poster.jpg',
+            videoUrl: '/clip.mp4',
+            filename: 'clip.mp4',
+            status: 'pending',
+            type: 'video',
+            metadata: {},
+          },
+        ],
+        mediaId: 'v1',
+        projectName: 'P',
+      },
+    })
+    await flushPromises()
+
+    expect(wrapper.get('video').attributes('src')).toBe('/clip.mp4')
+    expect(wrapper.findAll('[data-test="scrub-mark"]')).toHaveLength(2)
+    expect(wrapper.get('[data-test="scrub-bar"]').text()).toContain('2 timecoded pins')
+    expect(wrapper.get('[data-test="comment"]').text()).toContain('00:07')
+    // At 00:00 no timed pin is near, so none is drawn on the picture.
+    expect(wrapper.findAll('[data-test="pin"]')).toHaveLength(0)
+
+    const stage = wrapper.get('[data-test="stage"]')
+    stage.element.getBoundingClientRect = () =>
+      ({ left: 0, top: 0, width: 200, height: 100 }) as DOMRect
+    await stage.trigger('click', { clientX: 100, clientY: 50 })
+    const composer = wrapper.get('[data-test="composer"]')
+    await composer.get('input').setValue('cut here')
+    await composer.trigger('submit')
+    await flushPromises()
+    expect(posted()).toMatchObject({
+      text: 'cut here',
+      coordinates: { x: 50, y: 50 },
+      timecodeSec: 0,
+    })
+  })
 })

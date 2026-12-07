@@ -10,6 +10,7 @@ export interface CommentReply {
   parentId: string | null
   text: string
   coordinates: null
+  timecodeSec?: null
   author: CommentAuthor
   createdAt: string
 }
@@ -20,6 +21,8 @@ export interface Comment {
   text: string
   /** Pin position as percentages (0-100) of the media, or null for a general comment */
   coordinates: { x: number; y: number } | null
+  /** Second of the video the comment is about; null for photos */
+  timecodeSec?: number | null
   author: CommentAuthor
   createdAt: string
   replies: CommentReply[]
@@ -30,7 +33,8 @@ export interface NewComment {
   text: string
   parentId?: string | null
   coordinates?: { x: number; y: number } | null
-  author: CommentAuthor
+  timecodeSec?: number | null
+  // The author is the verified member; the API sets it.
 }
 
 export const commentsApi = {

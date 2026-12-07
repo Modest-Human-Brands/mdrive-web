@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { anchorStyle, initial, nextZoom, timeAgo, timelineEntries, toPercent } from '../comments'
+import {
+  anchorStyle,
+  formatTimecode,
+  initial,
+  nextZoom,
+  pinsAt,
+  scrubPercent,
+  timeAgo,
+  timelineEntries,
+  toPercent,
+} from '../comments'
 
 const now = new Date('2026-05-10T12:00:00Z').getTime()
 
@@ -52,5 +62,25 @@ describe('comment layout', () => {
       bottom: 'calc(10% + 1.25rem)',
       transform: 'translateX(-10%) scale(0.5)',
     })
+  })
+})
+describe('video timecodes', () => {
+  it('formats seconds as mm:ss, with hours when needed', () => {
+    expect(formatTimecode(0)).toBe('00:00')
+    expect(formatTimecode(19.9)).toBe('00:19')
+    expect(formatTimecode(3723)).toBe('1:02:03')
+    expect(formatTimecode(Number.NaN)).toBe('00:00')
+  })
+
+  it('shows a timed pin only near its second', () => {
+    const pins = [{ id: 'a', timecodeSec: 7 }, { id: 'b', timecodeSec: 31 }, { id: 'c' }]
+    expect(pinsAt(pins, 8).map((p) => p.id)).toEqual(['a', 'c'])
+    expect(pinsAt(pins, 20).map((p) => p.id)).toEqual(['c'])
+  })
+
+  it('places a time on the scrub bar', () => {
+    expect(scrubPercent(12, 48)).toBe(25)
+    expect(scrubPercent(99, 48)).toBe(100)
+    expect(scrubPercent(5, 0)).toBe(0)
   })
 })

@@ -83,7 +83,8 @@ Access details (`GET /api/access` or the existing check) gains `"role": "client"
 ## Cycle 6: Video timecodes
 
 - Comments gain optional `timecodeSec` (number). Pin coordinates (`x`, `y`) stay for images; video comments use `timecodeSec`.
-- No new routes. Playback uses the existing presigned media URL.
+- **Built 2026-12-07** (in code-drive): comment POST takes optional `timecodeSec` and stores it with `coordinates` (root comments only; the query returns it). Media list and detail items of type video also carry `videoUrl` (`<origin>/media/video/s_1280x720/<slug>`), which the existing `/media` route redirects to the CDN.
+- No new routes.
 
 ## Cycle 7: Versions
 

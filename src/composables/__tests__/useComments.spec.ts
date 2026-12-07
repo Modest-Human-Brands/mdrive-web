@@ -28,7 +28,7 @@ describe('useComments', () => {
     expect(c.comments.value).toHaveLength(1)
   })
 
-  it('posts a pinned comment with the current user as author, then reloads', async () => {
+  it('posts a pinned comment, then reloads (the API sets the author)', async () => {
     query.mockResolvedValue({ timelines: { m1: [] } })
     create.mockResolvedValue({ comments: [] })
     const c = useComments(ref('m1'))
@@ -40,9 +40,19 @@ describe('useComments', () => {
       text: 'warmer',
       parentId: null,
       coordinates: { x: 10, y: 20 },
-      author: { name: 'Sarah', role: 'Client' },
     })
     expect(query).toHaveBeenCalledTimes(2)
+  })
+
+  it('sends the second of a video comment, but not on replies', async () => {
+    query.mockResolvedValue({ timelines: { m1: [] } })
+    create.mockResolvedValue({ comments: [] })
+    const c = useComments(ref('m1'))
+    await flush()
+    await c.post('cut here', { coordinates: { x: 1, y: 2 }, timecodeSec: 7.5 })
+    expect(create).toHaveBeenLastCalledWith(expect.objectContaining({ timecodeSec: 7.5 }))
+    await c.post('ok', { parentId: 'c1', timecodeSec: 7.5 })
+    expect(create.mock.lastCall![0]).not.toHaveProperty('timecodeSec')
   })
 
   it('drops coordinates on replies and ignores blank text', async () => {
