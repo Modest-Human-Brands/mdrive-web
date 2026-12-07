@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.0.10
+
+[compare changes](https://github.com/shba007/mdrive-web/compare/v0.0.9...v0.0.10)
+
+### 🚀 Enhancements
+
+- Implement runtime configuration for API and site URL, update nginx and Docker setup ([4861932](https://github.com/shba007/mdrive-web/commit/4861932))
+
+### ❤️ Contributors
+
+- Shirsendu Bairagi ([@shba007](https://github.com/shba007))
+
 ## v0.0.9
 
 ### 🚀 Enhancements
