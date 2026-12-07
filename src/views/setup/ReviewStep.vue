@@ -18,7 +18,7 @@ const kindLabels = computed(() =>
 
 <template>
   <SetupShell
-    :step="2"
+    :step="3"
     title="Review and start"
     lead="Files are copied, not removed, from the source. Estimates are placeholders until the migration API exists."
   >

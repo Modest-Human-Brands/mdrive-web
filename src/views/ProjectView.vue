@@ -5,7 +5,9 @@ import MediaViewer from '@/components/MediaViewer.vue'
 import AppHeader from '@/components/AppHeader.vue'
 import MediaTile from '@/components/MediaTile.vue'
 import UploadDialog from '@/components/UploadDialog.vue'
-import { projectsApi } from '@/api/projects'
+import { ApiError } from '@/api/http'
+import { projectsApi, type ProjectStage } from '@/api/projects'
+import { PROJECT_STAGES, toStage } from '@/domain/project'
 import { useProjectMedia } from '@/composables/useProjectMedia'
 import ReviewDialog from '@/components/ReviewDialog.vue'
 import ReleaseBanner from '@/components/ReleaseBanner.vue'
@@ -20,11 +22,15 @@ import IconFilter from '~icons/lucide/list-filter'
 import IconSearch from '~icons/lucide/search'
 import type { MediaType } from '@/api/projects'
 import SelectionBar from '@/components/SelectionBar.vue'
+import DeleteDialog from '@/components/DeleteDialog.vue'
+import MoveDialog from '@/components/MoveDialog.vue'
 import {
   REVIEW_TABS,
   ZIP_MAX_FILES,
+  allReleased,
   canDownload,
   downloadMode,
+  fileCount,
   filterMedia,
   formatProjectLine,
   reviewTotals,
@@ -60,7 +66,11 @@ const {
   refresh,
   loadMore,
   setStatus,
+  working,
+  remove,
+  move,
   download,
+  exportAs,
   ensureLoaded,
 } = useProjectMedia(projectId)
 
@@ -104,12 +114,51 @@ function viewFromRelease(id: string) {
 }
 
 const selected = ref<string[]>([])
-/** Only released media can be selected, and only while it is shown. */
+/** The team can select any file; others only released media. Only files shown count. */
 const selectedIds = computed(() =>
   selected.value.filter((id) =>
-    visibleItems.value.some((i) => i.id === id && canDownload(i.status)),
+    visibleItems.value.some((i) => i.id === id && (access.isTeam || canDownload(i.status))),
   ),
 )
+
+/** Files a delete or move is asked for: the open file from its menu, or the selection. */
+const deleteIds = ref<string[]>([])
+const moveIds = ref<string[]>([])
+
+async function confirmDelete() {
+  const ids = deleteIds.value
+  const open = openMediaId.value
+  const next = open ? neighbourOf(open) : undefined
+  if (!(await remove(ids))) {
+    // From the viewer the card stays open and shows the error; the selection dialog keeps its ids.
+    if (open) deleteIds.value = []
+    return
+  }
+  deleteIds.value = []
+  await release.load()
+  selected.value = selected.value.filter((id) => !ids.includes(id))
+  notice.value = `${fileCount(ids.length)} deleted.`
+  if (open && ids.includes(open)) openMedia(next)
+}
+
+async function confirmMove(targetProjectId: string) {
+  const ids = moveIds.value
+  const open = openMediaId.value
+  const next = open ? neighbourOf(open) : undefined
+  if (!(await move(ids, targetProjectId))) return
+  moveIds.value = []
+  await release.load()
+  selected.value = selected.value.filter((id) => !ids.includes(id))
+  notice.value = `${fileCount(ids.length)} moved.`
+  if (open && ids.includes(open)) openMedia(next)
+}
+
+/** The file to show once this one leaves the list: the next, else the previous. */
+function neighbourOf(id: string): string | undefined {
+  const list = visibleItems.value
+  const at = list.findIndex((i) => i.id === id)
+  return (list[at + 1] ?? list[at - 1])?.id
+}
 
 const zip = useZipStore()
 
@@ -122,6 +171,18 @@ async function downloadSelected() {
     return
   } else await zip.start(projectId.value, project.value?.name ?? 'Download', ids)
   selected.value = []
+}
+
+/** Team: moves the project to another stage, then reloads it. */
+async function changeStage(next: ProjectStage) {
+  if (!project.value || toStage(project.value.status) === next) return
+  actionError.value = null
+  try {
+    await projectsApi.setStatus(projectId.value, next)
+    notice.value = await refresh()
+  } catch (e) {
+    actionError.value = e instanceof ApiError ? e.message : 'Could not change the stage.'
+  }
 }
 
 const reviewOpen = ref(false)
@@ -178,7 +239,22 @@ function toggleTab(next: ReviewStatus) {
         >
           <IconChevronLeft aria-hidden="true" /> Projects
         </RouterLink>
-        <h1 class="text-2xl font-semibold">{{ project?.name ?? '…' }}</h1>
+        <div class="flex flex-wrap items-center gap-3">
+          <h1 class="text-2xl font-semibold">{{ project?.name ?? '…' }}</h1>
+          <label v-if="access.isTeam && project" class="flex items-center gap-2 text-xs text-muted">
+            Stage
+            <select
+              :value="toStage(project.status)"
+              aria-label="Project stage"
+              class="h-7 cursor-pointer rounded-md border border-border-strong bg-raised px-2 text-xs text-white scheme-dark"
+              @change="changeStage(($event.target as HTMLSelectElement).value as ProjectStage)"
+            >
+              <option v-for="stage in PROJECT_STAGES" :key="stage" :value="stage">
+                {{ stage }}
+              </option>
+            </select>
+          </label>
+        </div>
         <p v-if="project" class="text-xs text-muted">
           {{ formatProjectLine(project.mediaSummary) }}
         </p>
@@ -305,6 +381,7 @@ function toggleTab(next: ReviewStatus) {
           :item="item"
           :selected="selectedIds.includes(item.id)"
           :selecting="selectedIds.length > 0"
+          :select-any="access.isTeam"
           @toggle="(id) => (selected = toggleId(selected, id))"
           @open="openMedia"
           @download="(id) => download([id])"
@@ -335,11 +412,44 @@ function toggleTab(next: ReviewStatus) {
       @close="openMedia(undefined)"
       @select="openMedia"
       @decide="setStatus"
+      :team="access.isTeam"
+      :busy="working"
+      :action-error="actionError"
       @download="(id) => download([id])"
+      @export="exportAs"
       @versioned="refresh"
+      @remove="(id) => ((deleteIds = [id]), confirmDelete())"
+      @move="(id) => (moveIds = [id])"
     />
 
-    <SelectionBar :count="selectedIds.length" @clear="selected = []" @download="downloadSelected" />
+    <SelectionBar
+      :count="selectedIds.length"
+      :team="access.isTeam"
+      :can-download="allReleased(items, selectedIds)"
+      @clear="selected = []"
+      @download="downloadSelected"
+      @move="moveIds = [...selectedIds]"
+      @remove="((actionError = null), (deleteIds = [...selectedIds]))"
+    />
+
+    <DeleteDialog
+      :open="deleteIds.length > 0 && !openMediaId"
+      :count="deleteIds.length"
+      :busy="working"
+      :error="actionError"
+      @close="deleteIds = []"
+      @confirm="confirmDelete"
+    />
+
+    <MoveDialog
+      :open="moveIds.length > 0"
+      :count="moveIds.length"
+      :current-project-id="projectId"
+      :busy="working"
+      :error="actionError"
+      @close="moveIds = []"
+      @move="confirmMove"
+    />
 
     <ReviewDialog
       :open="reviewOpen"

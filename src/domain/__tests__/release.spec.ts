@@ -25,6 +25,17 @@ describe('releaseBanners', () => {
     expect(banner.action).toBe('review')
   })
 
+  it('names who submitted the review and when', () => {
+    const now = Date.parse('2026-12-07T12:00:00Z')
+    const request = { by: 'Sarah Connor', at: '2026-12-07T10:00:00Z' }
+    expect(releaseBanners(summary(3, 0, 0), true, request, now)[0]!.text).toBe(
+      'Sarah Connor submitted a review 2h ago. 3 approved files are ready for your release approval.',
+    )
+    expect(releaseBanners(summary(3, 0, 0), false, request, now)[0]!.text).toBe(
+      "Review submitted 2h ago. 3 approved files are waiting for the team to approve the release. You'll be able to download them then.",
+    )
+  })
+
   it('shows Released with the held-back count and Undo for the team', () => {
     const banner = releaseBanners(summary(0, 1, 2), true)[0]!
     expect(banner).toMatchObject({ chip: 'Released', tone: 'success', action: 'undo' })

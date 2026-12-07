@@ -1,11 +1,36 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
+import { ApiError } from '@/api/http'
+import { projectsApi } from '@/api/projects'
+import NewProjectDialog from '@/components/NewProjectDialog.vue'
+import { useAccessStore } from '@/stores/access'
 import AppHeader from '@/components/AppHeader.vue'
 import ProjectCard from '@/components/ProjectCard.vue'
 import { useProjects } from '@/composables/useProjects'
 import { STATUS_FILTERS, formatProjectsLine } from '@/domain/project'
 
 const { projects, totals, loading, error, status, search, load } = useProjects()
+
+const access = useAccessStore()
+const router = useRouter()
+const newOpen = ref(false)
+const creating = ref(false)
+const createError = ref<string | null>(null)
+
+async function createProject(name: string, date: string) {
+  creating.value = true
+  createError.value = null
+  try {
+    const project = await projectsApi.create({ name, date })
+    newOpen.value = false
+    await router.push({ name: 'project', params: { projectId: project.id } })
+  } catch (e) {
+    createError.value = e instanceof ApiError ? e.message : 'Could not create the project.'
+  } finally {
+    creating.value = false
+  }
+}
 
 onMounted(load)
 </script>
@@ -36,6 +61,14 @@ onMounted(load)
               {{ filter }}
             </button>
           </div>
+          <button
+            v-if="access.isTeam"
+            type="button"
+            class="cursor-pointer rounded-lg bg-white px-4 py-2 text-sm font-medium text-canvas"
+            @click="((createError = null), (newOpen = true))"
+          >
+            New project
+          </button>
         </div>
       </div>
 
@@ -52,5 +85,13 @@ onMounted(load)
         <ProjectCard v-for="project in projects" :key="project.id" :project="project" />
       </div>
     </main>
+
+    <NewProjectDialog
+      :open="newOpen"
+      :busy="creating"
+      :error="createError"
+      @close="newOpen = false"
+      @create="createProject"
+    />
   </div>
 </template>

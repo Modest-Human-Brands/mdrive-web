@@ -59,7 +59,7 @@ Unknown paths fall back to `index.html`, so deep links work.
 
 - Submit review needs the "Review Note" (text) and "Reviewed At" (date) columns on the Notion Projects database, and has not been run against real Notion yet.
 - Camera, lens and other EXIF rows stay empty until the media processor sends `metadata.exif` to the upload webhook.
-- Not built: bulk move/delete (endpoints exist, no design), creating projects, server-side media search (the app filters only the files already loaded), video playback.
+- Not built: bulk move/delete (endpoints exist, no design), creating projects, server-side media search (the app filters only the files already loaded).
 - Comments take their author name and role from the verified member (the API sets them). Resolving, editing and deleting comments have no endpoint.
 
 ## End-to-end harness

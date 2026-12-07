@@ -64,6 +64,7 @@ Extend items returned by `GET /api/projects/:projectId/media` and add one detail
 ## Cycle 4: Project list awaiting count and create project
 
 - `GET /api/projects`: add `awaitingReview` (count of media with status `pending`) per project, and top-level `totals: { projects, awaitingReview }` for the subtitle.
+- **Built 2026-12-07:** `POST /api/projects` (team only; `name`, optional `date`) and `PATCH /api/projects/:projectId` (team only; `status` one of Plan, Shoot, Edit, Delivered). Fields beyond name and date (location, client) are not built.
 - `POST /api/projects` body `{ "name": "Spring shoot", "date": "2026-11-20", "location": "Pune" }` returns 201 with the project summary. Open question: which fields does the New project dialog need?
 
 ## Cycle 5: Release flow (needs a role concept first)
@@ -117,3 +118,15 @@ The first-run setup wizard collects a plan `{ source, destination, kinds }`. Pro
 2. Role model for release (cycle 5).
 3. Where EXIF and version data live in Notion (cycles 2 and 7).
 4. Zip: build now, or keep per-file downloads (cycle 8).
+
+## Analytics (needed by the web `/analytics` page, currently a mock)
+
+- Proposal: `GET /api/analytics?range=7|30|90` (team only) returns `{ views, downloads, comments: { value, previous }, viewsPerDay: number[], topProjects, sources, devices, countries }` where each list is `[{ label, value }]`. Shape matches `src/api/analytics.ts`. Needs event tracking (view, download, comment, source, device, country) that code-drive does not collect yet.
+
+## Delete and move media (in use)
+
+`POST /api/media/action` with `{ action: 'delete', mediaIds }` or `{ action: 'move', mediaIds, params: { targetProjectId } }`; team only (403 for clients). The server updates its cache straight away, so the next list is current.
+
+## Release request info (in use)
+
+The release overview (`GET`/`POST release-request`, `POST release`, `DELETE release`) carries `request: { by, at } | null`: the client's name and the ISO time of the last request, kept in code-drive (`data:release-request`) and returned only while files are awaiting. Zip status already returns `availableUntil` (ISO time mmedia drops the zip); the zip card counts down to it.

@@ -58,6 +58,12 @@ const router = createRouter({
       component: () => import('@/views/ProjectView.vue'),
       meta: { requiresAccess: true },
     },
+    {
+      path: '/analytics',
+      name: 'analytics',
+      component: () => import('@/views/AnalyticsView.vue'),
+      meta: { requiresAccess: true },
+    },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })

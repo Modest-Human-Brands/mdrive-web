@@ -48,3 +48,23 @@ export function formatProjectMeta(project: ProjectSummary): string {
 export function previewUrl(slug: string, args = 'w_480&f_auto&q_75'): string {
   return `${config.apiBaseUrl}/media/image/${args}/${encodeURIComponent(slug)}`
 }
+export const PROJECT_STAGES = ['Plan', 'Shoot', 'Edit', 'Delivered'] as const
+
+/** The stage as the API names it ("shoot" from the project page becomes "Shoot"); Plan when unknown. */
+export function toStage(status: string): (typeof PROJECT_STAGES)[number] {
+  return PROJECT_STAGES.find((s) => s.toLowerCase() === status.toLowerCase()) ?? 'Plan'
+}
+
+/** Today as YYYY-MM-DD in the viewer's time zone, the default project date. */
+export function todayIso(now: Date = new Date()): string {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+}
+
+/** Message for an invalid new project, or null. */
+export function validateNewProject(name: string, date: string): string | null {
+  if (!name.trim()) return 'Give the project a name.'
+  if (name.trim().length > 120) return 'The name can have at most 120 characters.'
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return 'Pick a date.'
+  return null
+}

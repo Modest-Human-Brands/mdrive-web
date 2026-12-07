@@ -134,6 +134,18 @@ export function toggleId(ids: readonly string[], id: string): string[] {
   return ids.includes(id) ? ids.filter((i) => i !== id) : [...ids, id]
 }
 
+/** What deleting says about its effect; the file goes for everyone, the client included. */
+export function deleteWarning(count: number): string {
+  return count === 1
+    ? 'The file, its versions and comments are removed for everyone, including the client. This can’t be undone from here.'
+    : `These ${count} files, with their versions and comments, are removed for everyone, including the client. This can’t be undone from here.`
+}
+
+/** Download works only when every selected file is released. */
+export function allReleased(items: readonly MediaItem[], ids: readonly string[]): boolean {
+  return ids.every((id) => items.some((i) => i.id === id && canDownload(i.status)))
+}
+
 /** "3 files · go to release" style label. */
 export function fileCount(n: number): string {
   return `${n} ${n === 1 ? 'file' : 'files'}`
@@ -169,6 +181,8 @@ export function formatDuration(totalSeconds?: number | null): string {
 export interface DetailRow {
   label: string
   value: string
+  /** Opens in a new tab when set */
+  href?: string
 }
 
 /**
@@ -205,4 +219,138 @@ export function detailRows(
 export function cssAspectRatio(ratio?: string): string {
   const match = /^(\d+(?:\.\d+)?)\s*:\s*(\d+(?:\.\d+)?)$/.exec(ratio ?? '')
   return match ? `${match[1]} / ${match[2]}` : '3 / 4'
+}
+/** Under this many seconds left, the zip card warns that the zip is about to go. */
+export const ZIP_EXPIRING_SEC = 10 * 60
+
+/** "23 h 59 min", "4 min", "less than a minute". */
+export function formatTimeLeft(seconds: number): string {
+  const total = Math.max(0, Math.floor(seconds))
+  if (total < 60) return 'less than a minute'
+  const hours = Math.floor(total / 3600)
+  const minutes = Math.floor((total % 3600) / 60)
+  return hours > 0 ? `${hours} h ${minutes} min` : `${minutes} min`
+}
+const CODEC_NAMES: Record<string, string> = {
+  h264: 'H.264 (AVC)',
+  avc: 'H.264 (AVC)',
+  hevc: 'H.265 (HEVC)',
+  h265: 'H.265 (HEVC)',
+  vp9: 'VP9',
+  av1: 'AV1',
+  prores: 'Apple ProRes',
+}
+
+/** "h264" -> "H.264 (AVC)"; unknown codecs show as the processor names them, upper case. */
+export function formatCodec(name: string): string {
+  return CODEC_NAMES[name.toLowerCase()] ?? name.toUpperCase()
+}
+
+/** "29.97 fps", "24 fps". */
+export function formatFrameRate(fps: number): string {
+  return `${Math.round(fps * 100) / 100} fps`
+}
+
+/**
+ * Technical facts behind the viewer's "More" row: codec, bit depth, frame rate and GPS.
+ * Only values the file has are listed, so the row can be left out when this is empty.
+ */
+export function moreRows(item: MediaDetail | MediaItem): DetailRow[] {
+  const exif = 'exif' in item ? item.exif : null
+  const gps = exif?.gps
+  const rows: (DetailRow | null)[] = [
+    exif?.codec ? { label: 'Codec', value: formatCodec(exif.codec) } : null,
+    exif?.bitDepth ? { label: 'Bit depth', value: exif.bitDepth } : null,
+    exif?.frameRate ? { label: 'Frame rate', value: formatFrameRate(exif.frameRate) } : null,
+    gps && Number.isFinite(gps.lat) && Number.isFinite(gps.lng)
+      ? {
+          label: 'GPS',
+          value: `${gps.lat.toFixed(5)}, ${gps.lng.toFixed(5)}`,
+          href: `https://www.google.com/maps?q=${gps.lat},${gps.lng}`,
+        }
+      : null,
+  ]
+  return rows.filter((row): row is DetailRow => row !== null)
+}
+export interface VideoQuality {
+  /** "1080p", "720p", "480p" */
+  label: string
+  hint: string
+  url: string
+}
+
+const QUALITIES = [
+  { label: '1080p', hint: 'Sharpest', width: 1920, height: 1080 },
+  { label: '720p', hint: '', width: 1280, height: 720 },
+  { label: '480p', hint: 'Saves data', width: 854, height: 480 },
+]
+/** The size the API serves a video at when none is asked for. */
+export const DEFAULT_QUALITY = '720p'
+
+/** Short side in pixels of a "1596 × 898" or "720p" resolution, or null when it can't be read. */
+function sourceHeight(resolution?: string): number | null {
+  const tier = resolution?.match(/^\s*(\d+)p\s*$/i)
+  if (tier) return Number(tier[1])
+  const found = resolution?.match(/(\d+)\s*\D\s*(\d+)/)
+  // The short side decides the tier, so a portrait clip is rated like its landscape twin.
+  return found ? Math.min(Number(found[1]), Number(found[2])) : null
+}
+
+/**
+ * The qualities a video can be played at, sharpest first. The size sits in the URL as `s_WxH`;
+ * only sizes the source reaches are offered (all of them when its size is unknown).
+ */
+export function videoQualities(videoUrl: string, resolution?: string): VideoQuality[] {
+  if (!/\/s_\d+x\d+\//.test(videoUrl)) return []
+  const height = sourceHeight(resolution)
+  const offered = QUALITIES.filter((q) => height == null || q.height <= height)
+  const list = offered.length ? offered : QUALITIES.slice(-1)
+  return list.map((q) => ({
+    label: q.label,
+    hint: q.hint,
+    url: videoUrl.replace(/\/s_\d+x\d+\//, `/s_${q.width}x${q.height}/`),
+  }))
+}
+export type ExportKey = 'original' | 'web' | 'webp' | 'avif'
+
+export interface ExportOption {
+  key: ExportKey
+  label: string
+  hint: string
+}
+
+const EXPORTS: { key: ExportKey; label: string; hint: string; args?: string; ext?: string }[] = [
+  { key: 'original', label: 'Original', hint: '' },
+  { key: 'web', label: 'Web size', hint: 'JPG · 2048 px', args: 'f_jpeg,w_2048', ext: 'jpg' },
+  { key: 'webp', label: 'WebP', hint: 'Smaller file', args: 'f_webp', ext: 'webp' },
+  { key: 'avif', label: 'AVIF', hint: 'Smallest file', args: 'f_avif', ext: 'avif' },
+]
+
+/** The ways a photo can be exported; only photos have more than the original. */
+export function exportOptions(item: Pick<MediaItem, 'type' | 'filename' | 'sizeBytes'>) {
+  if (item.type !== 'photo') return []
+  const ext = item.filename.split('.').pop()?.toUpperCase()
+  const original = [ext, item.sizeBytes ? formatBytes(item.sizeBytes) : null]
+    .filter(Boolean)
+    .join(' · ')
+  return EXPORTS.map((o): ExportOption => ({
+    key: o.key,
+    label: o.label,
+    hint: o.key === 'original' ? original : o.hint,
+  }))
+}
+
+/** The image-route URL of an export: the size args of the picture's URL are swapped for the export's. */
+export function exportUrl(imageUrl: string, key: Exclude<ExportKey, 'original'>): string | null {
+  const args = EXPORTS.find((o) => o.key === key)?.args
+  return args && /\/media\/image\/[^/]+\//.test(imageUrl)
+    ? imageUrl.replace(/\/media\/image\/[^/]+\//, `/media/image/${args}/`)
+    : null
+}
+
+/** The file name of an export: the original name with the new extension. */
+export function exportFilename(filename: string, key: Exclude<ExportKey, 'original'>): string {
+  const ext = EXPORTS.find((o) => o.key === key)?.ext ?? ''
+  const dot = filename.lastIndexOf('.')
+  return `${dot > 0 ? filename.slice(0, dot) : filename}.${ext}`
 }

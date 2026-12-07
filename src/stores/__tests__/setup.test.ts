@@ -17,6 +17,17 @@ describe('setup store', () => {
     expect(useSetupStore().onboarded).toBe(true)
   })
 
+  it('clears a destination that becomes the source', () => {
+    const setup = useSetupStore()
+    setup.destination = 's3'
+    setup.chooseSource('s3')
+    expect(setup.source).toBe('s3')
+    expect(setup.destination).toBeNull()
+    setup.destination = 'r2'
+    setup.chooseSource('gdrive')
+    expect(setup.destination).toBe('r2')
+  })
+
   it('reset clears the flag and the choices', () => {
     const setup = useSetupStore()
     setup.source = 'r2'

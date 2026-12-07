@@ -36,8 +36,18 @@ function changeAccess() {
         :aria-label="searchPlaceholder"
         class="h-9 w-full rounded-lg border border-white/10 bg-white/5 px-3 text-sm outline-none placeholder:text-muted focus:border-primary sm:w-52 md:w-80"
       />
-      <nav class="hidden text-sm font-medium sm:block">
-        <RouterLink to="/projects">Projects</RouterLink>
+      <nav class="hidden gap-6 text-sm font-medium sm:flex">
+        <RouterLink to="/projects" class="text-muted" active-class="text-white!"
+          >Projects</RouterLink
+        >
+        <RouterLink
+          v-if="access.isTeam"
+          to="/analytics"
+          class="text-muted"
+          active-class="text-white!"
+        >
+          Analytics
+        </RouterLink>
       </nav>
     </div>
     <button

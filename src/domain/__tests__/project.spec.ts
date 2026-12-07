@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { formatDate, formatMediaCount, formatProjectsLine, statusTone } from '../project'
+import {
+  formatDate,
+  formatMediaCount,
+  formatProjectsLine,
+  statusTone,
+  toStage,
+  todayIso,
+  validateNewProject,
+} from '../project'
 
 describe('project domain', () => {
   it('summarises the projects and what awaits review', () => {
@@ -26,5 +34,23 @@ describe('project domain', () => {
   it('formats dates and tolerates invalid input', () => {
     expect(formatDate('2026-05-10T00:00:00Z')).toBe('10 May 2026')
     expect(formatDate('nope')).toBe('')
+  })
+})
+describe('new project and stages', () => {
+  it('maps a status from the API to a stage', () => {
+    expect(toStage('shoot')).toBe('Shoot')
+    expect(toStage('Delivered')).toBe('Delivered')
+    expect(toStage('active')).toBe('Plan')
+  })
+
+  it('formats today as YYYY-MM-DD', () => {
+    expect(todayIso(new Date(2026, 0, 5))).toBe('2026-01-05')
+  })
+
+  it('checks the name and date of a new project', () => {
+    expect(validateNewProject('   ', '2026-01-05')).toBe('Give the project a name.')
+    expect(validateNewProject('a'.repeat(121), '2026-01-05')).toMatch(/120/)
+    expect(validateNewProject('Spring shoot', '')).toBe('Pick a date.')
+    expect(validateNewProject(' Spring shoot ', '2026-01-05')).toBeNull()
   })
 })

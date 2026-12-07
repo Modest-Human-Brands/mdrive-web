@@ -8,10 +8,10 @@ export interface Provider {
 }
 
 export const PROVIDERS: Provider[] = [
-  { id: 'r2', name: 'Cloudflare R2', hint: 'S3-compatible object storage' },
-  { id: 's3', name: 'Amazon S3', hint: 'Buckets in your AWS account' },
-  { id: 'gdrive', name: 'Google Drive', hint: 'Folders in My Drive or a shared drive' },
-  { id: 'local', name: 'This computer', hint: 'Files picked from a folder on this device' },
+  { id: 'r2', name: 'Cloudflare R2', hint: 'Access key and bucket name' },
+  { id: 's3', name: 'Amazon S3', hint: 'Access key and bucket name' },
+  { id: 'gdrive', name: 'Google Drive', hint: 'Sign in with Google' },
+  { id: 'local', name: 'This computer', hint: 'Pick a folder or drop files' },
 ]
 
 export const KINDS: { id: KindId; label: string; hint: string }[] = [
@@ -21,8 +21,35 @@ export const KINDS: { id: KindId; label: string; hint: string }[] = [
   { id: 'documents', label: 'Documents', hint: 'PDF and design files' },
 ]
 
-/** Wizard steps shown as "Step 2 of 3" in the setup shell: Connect, Storage, Done. */
-export const SETUP_STEPS = ['Connect', 'Storage', 'Done'] as const
+/** The three parts of the migration wizard's progress bar. */
+export const WIZARD_STEPS = ['Source & destination', 'What to move', 'Review & start'] as const
+
+/** Providers that can be a destination: "This computer" is a source only. */
+export function canBeDestination(id: ProviderId): boolean {
+  return id !== 'local'
+}
+
+export interface PlanPreview {
+  projects: string
+  files: number
+  sizeGb: number
+  /** Whether the files stay where they are */
+  sourceFiles: string
+  estimate: string
+  fileNames: string
+}
+
+/** Footer text of the source and destination step. */
+export function destinationNote(destination: ProviderId | null): string {
+  return destination
+    ? `${providerName(destination)} selected as destination`
+    : 'Choose a destination'
+}
+
+/** "9,840" */
+export function formatCount(n: number): string {
+  return new Intl.NumberFormat('en-US').format(n)
+}
 
 export interface MigrationPlan {
   source: ProviderId | null

@@ -19,7 +19,7 @@ import CommentAvatar from '@/components/CommentAvatar.vue'
 import CommentCard from '@/components/CommentCard.vue'
 import CommentComposer from '@/components/CommentComposer.vue'
 import CommentThread from '@/components/CommentThread.vue'
-import VideoScrubBar from '@/components/VideoScrubBar.vue'
+import VideoPlayer from '@/components/VideoPlayer.vue'
 import type { ReviewDecision } from '@/api/media'
 import RejectDialog from '@/components/RejectDialog.vue'
 import VersionCompare from '@/components/VersionCompare.vue'
@@ -29,11 +29,16 @@ import { useVersions } from '@/composables/useVersions'
 import { comparePair } from '@/domain/versions'
 import IconPlus from '~icons/lucide/plus'
 import IconCheck from '~icons/lucide/check'
+import IconChevronDown from '~icons/lucide/chevron-down'
+import IconExternal from '~icons/lucide/arrow-up-right'
 import IconChevronLeft from '~icons/lucide/chevron-left'
 import IconChevronRight from '~icons/lucide/chevron-right'
 import IconDownload from '~icons/lucide/file-down'
 import IconMaximize from '~icons/lucide/maximize'
+import IconSettings from '~icons/lucide/settings'
 import IconX from '~icons/lucide/x'
+import IconMore from '~icons/lucide/ellipsis'
+import DeleteDialog from '@/components/DeleteDialog.vue'
 import IconComment from '~icons/lucide/message-circle'
 import IconZoomIn from '~icons/lucide/zoom-in'
 import IconZoomOut from '~icons/lucide/zoom-out'
@@ -41,19 +46,40 @@ import {
   canDownload,
   canReview,
   detailRows,
+  moreRows,
   mediaStatusLabel,
   mediaStatusTone,
   nextStatus,
+  DEFAULT_QUALITY,
+  exportOptions,
+  type ExportKey,
+  videoQualities,
 } from '@/domain/media'
 
-const props = defineProps<{ items: MediaItem[]; mediaId: string; projectName: string }>()
+const props = defineProps<{
+  items: MediaItem[]
+  mediaId: string
+  projectName: string
+  /** Team: the "···" menu with Move and Delete */
+  team?: boolean
+  /** A delete or move is running */
+  busy?: boolean
+  /** Why the last delete or move failed */
+  actionError?: string | null
+}>()
 const emit = defineEmits<{
   close: []
   select: [id: string]
   decide: [id: string, status: ReviewDecision]
   download: [id: string]
+  /** Photo saved as another format or size */
+  export: [id: string, key: Exclude<ExportKey, 'original'>]
   /** A new version finished processing: the list must reload */
   versioned: []
+  /** Team asked to delete this file (confirmed in the card) */
+  remove: [id: string]
+  /** Team asked to move this file; the page shows the project picker */
+  move: [id: string]
 }>()
 
 const index = computed(() => props.items.findIndex((i) => i.id === props.mediaId))
@@ -76,6 +102,8 @@ const threadDraft = ref('')
 const selectedId = ref<string | null>(null)
 const replyDraft = ref('')
 const rejectOpen = ref(false)
+const menuOpen = ref(false)
+const deleteOpen = ref(false)
 
 /** Video playback: the element, its clock, and the time a pin was placed at */
 const video = ref<HTMLVideoElement>()
@@ -112,6 +140,10 @@ watch(currentId, () => {
   time.value = 0
   duration.value = 0
   playing.value = false
+  quality.value = DEFAULT_QUALITY
+  qualityOpen.value = false
+  exportOpen.value = false
+  resume = null
 })
 
 const allPins = computed(() => comments.value.filter((c) => c.coordinates))
@@ -124,6 +156,52 @@ const marks = computed(() =>
 const videoSrc = computed(() => {
   const source = detail.value?.id === currentId.value ? detail.value : current.value
   return source?.videoUrl ?? current.value?.videoUrl
+})
+
+/** The sizes this video can play at, and the one picked; the picked size resets per file. */
+const qualities = computed(() =>
+  videoSrc.value ? videoQualities(videoSrc.value, current.value?.metadata.resolution) : [],
+)
+const quality = ref(DEFAULT_QUALITY)
+const qualityOpen = ref(false)
+const exportOpen = ref(false)
+const exports = computed(() => (current.value ? exportOptions(current.value) : []))
+
+function pickExport(key: ExportKey) {
+  exportOpen.value = false
+  if (!current.value) return
+  if (key === 'original') emit('download', current.value.id)
+  else emit('export', current.value.id, key)
+}
+const playSrc = computed(
+  () => qualities.value.find((q) => q.label === quality.value)?.url ?? videoSrc.value,
+)
+/** Where to carry on after a quality switch reloads the picture. */
+let resume: { at: number; play: boolean } | null = null
+
+function pickQuality(label: string) {
+  qualityOpen.value = false
+  if (label === quality.value) return
+  resume = { at: video.value?.currentTime ?? 0, play: !!video.value && !video.value.paused }
+  quality.value = label
+}
+
+function onLoaded() {
+  duration.value = video.value?.duration ?? 0
+  if (!resume || !video.value) return
+  const { at, play } = resume
+  resume = null
+  seek(at)
+  if (play) void video.value.play().catch(() => (playing.value = false))
+}
+
+/** Width over height of the picture ("16:9" or "1920 × 1080"), so the player frames it without bars. */
+const aspect = computed(() => {
+  const m = current.value?.metadata
+  const found = (m?.aspectRatio ?? m?.resolution)?.match(
+    /(\d+(?:\.\d+)?)\s*[^\d.\s]\s*(\d+(?:\.\d+)?)/,
+  )
+  return found && Number(found[2]) > 0 ? Number(found[1]) / Number(found[2]) : 16 / 9
 })
 
 function seek(seconds: number) {
@@ -237,6 +315,13 @@ const rows = computed(() => {
   return source ? detailRows({ ...source, status: current.value!.status }, timeAgo) : []
 })
 
+const more = computed(() => {
+  const source = detail.value?.id === currentId.value ? detail.value : current.value
+  return source ? moreRows(source) : []
+})
+const moreOpen = ref(false)
+watch(currentId, () => (moreOpen.value = false))
+
 function decide(decision: 'approved' | 'rejected') {
   if (!current.value) return
   // A new rejection needs a reason; undoing one goes straight back to pending.
@@ -263,6 +348,8 @@ function go(step: 1 | -1) {
 }
 
 function placePin(e: MouseEvent) {
+  qualityOpen.value = false
+  exportOpen.value = false
   const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
   if (rect.width <= 0 || rect.height <= 0) return
   closeThread()
@@ -296,7 +383,9 @@ function onKey(e: KeyboardEvent) {
   }
   if (e.key === 'Escape') {
     // Close what floats over the file first, then the viewer.
-    if (historyOpen.value) historyOpen.value = false
+    if (deleteOpen.value) deleteOpen.value = false
+    else if (menuOpen.value) menuOpen.value = false
+    else if (historyOpen.value) historyOpen.value = false
     else if (compareFrom.value !== null) compareFrom.value = null
     else if (openId.value || pending.value || general.value) {
       closeThread()
@@ -337,7 +426,53 @@ onBeforeUnmount(() => {
       >
         <IconX aria-hidden="true" /> Close
       </button>
-      <span class="text-muted">{{ projectName }} · {{ index + 1 }} / {{ items.length }}</span>
+      <div class="relative flex items-center gap-3">
+        <span class="text-muted">{{ projectName }} · {{ index + 1 }} / {{ items.length }}</span>
+        <template v-if="team">
+          <button
+            type="button"
+            class="grid size-8 cursor-pointer place-items-center rounded-full border border-border bg-raised text-white hover:bg-panel"
+            aria-label="More actions"
+            aria-haspopup="menu"
+            :aria-expanded="menuOpen"
+            @click="menuOpen = !menuOpen"
+          >
+            <IconMore aria-hidden="true" />
+          </button>
+          <div
+            v-if="menuOpen"
+            class="absolute top-10 right-0 z-20 w-52 space-y-4 rounded-xl border border-border bg-raised px-4 py-3.5 shadow-2xl"
+            role="menu"
+          >
+            <button
+              type="button"
+              role="menuitem"
+              :disabled="!canDownload(current.status)"
+              :title="canDownload(current.status) ? undefined : 'Available once released'"
+              class="block w-full cursor-pointer text-left hover:text-muted disabled:cursor-not-allowed disabled:opacity-40"
+              @click="((menuOpen = false), emit('download', current.id))"
+            >
+              Download
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              class="block w-full cursor-pointer text-left hover:text-muted"
+              @click="((menuOpen = false), emit('move', current.id))"
+            >
+              Move to project…
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              class="block w-full cursor-pointer text-left text-danger hover:opacity-80"
+              @click="((menuOpen = false), (deleteOpen = true))"
+            >
+              Delete
+            </button>
+          </div>
+        </template>
+      </div>
     </div>
 
     <div class="flex min-h-0 flex-1 flex-col gap-4 px-5 pb-5 lg:flex-row">
@@ -377,27 +512,32 @@ onBeforeUnmount(() => {
         <div v-else class="flex min-h-0 flex-1 items-center justify-center overflow-auto p-4">
           <div
             ref="stage"
-            class="relative inline-block cursor-crosshair"
-            :style="{ transform: `scale(${zoom})`, transformOrigin: 'center' }"
+            class="relative cursor-crosshair [--player-height:55vh] lg:[--player-height:70vh]"
+            :class="isVideo && videoSrc ? 'w-full' : 'inline-block'"
+            :style="{
+              transform: `scale(${zoom})`,
+              transformOrigin: 'center',
+              maxWidth: isVideo && videoSrc ? `calc(var(--player-height) * ${aspect})` : undefined,
+            }"
             data-test="stage"
-            @click="placePin"
+            @click="(!isVideo || $event.shiftKey) && placePin($event)"
           >
-            <video
-              v-if="isVideo && videoSrc"
-              ref="video"
-              :src="videoSrc"
-              :poster="current.url"
-              preload="metadata"
-              playsinline
-              class="block max-h-[55vh] max-w-full select-none lg:max-h-[70vh]"
-              :aria-label="current.filename"
-              @loadedmetadata="duration = video?.duration ?? 0"
-              @durationchange="duration = video?.duration ?? 0"
-              @timeupdate="time = video?.currentTime ?? 0"
-              @play="playing = true"
-              @pause="playing = false"
-              @ended="playing = false"
-            />
+            <VideoPlayer v-if="isVideo && videoSrc" :aspect="aspect">
+              <video
+                ref="video"
+                :src="playSrc"
+                :poster="current.url"
+                preload="metadata"
+                playsinline
+                :aria-label="current.filename"
+                @loadedmetadata="onLoaded"
+                @durationchange="duration = video?.duration ?? 0"
+                @timeupdate="time = video?.currentTime ?? 0"
+                @play="playing = true"
+                @pause="playing = false"
+                @ended="playing = false"
+              />
+            </VideoPlayer>
             <img
               v-else
               :src="current.url"
@@ -504,15 +644,25 @@ onBeforeUnmount(() => {
           @submit="submitRejection"
         />
 
-        <VideoScrubBar
-          v-if="isVideo && videoSrc && !pair"
-          :time="time"
-          :duration="duration"
-          :playing="playing"
-          :marks="marks"
-          @toggle="togglePlay"
-          @seek="seek"
+        <DeleteDialog
+          floating
+          :open="deleteOpen"
+          :filename="current.filename"
+          :count="1"
+          :busy="busy"
+          :error="actionError"
+          @close="deleteOpen = false"
+          @confirm="emit('remove', current.id)"
         />
+
+        <p
+          v-if="isVideo && videoSrc && !pair"
+          class="px-6 pb-2 text-center text-xs text-muted"
+          data-test="pin-hint"
+        >
+          {{ marks.length }} timecoded {{ marks.length === 1 ? 'pin' : 'pins' }} · shift-click the
+          picture to pin a comment
+        </p>
 
         <div class="flex justify-center pb-4">
           <div
@@ -564,6 +714,43 @@ onBeforeUnmount(() => {
             >
               <IconMaximize aria-hidden="true" />
             </button>
+            <span v-if="qualities.length" class="relative grid">
+              <button
+                type="button"
+                class="grid size-8 cursor-pointer place-items-center rounded-full hover:text-white"
+                :class="qualityOpen ? 'bg-panel text-white' : 'text-muted'"
+                aria-haspopup="menu"
+                :aria-expanded="qualityOpen"
+                title="Quality"
+                aria-label="Quality"
+                @click="qualityOpen = !qualityOpen"
+              >
+                <IconSettings aria-hidden="true" />
+              </button>
+              <div
+                v-if="qualityOpen"
+                class="absolute bottom-full left-1/2 z-30 mb-3 w-44 -translate-x-1/2 rounded-xl border border-border-strong bg-canvas p-1.5 text-sm shadow-2xl"
+                role="menu"
+                aria-label="Quality"
+                data-test="quality-menu"
+              >
+                <p class="px-2.5 pt-1 pb-1.5 text-xs text-muted">Quality</p>
+                <button
+                  v-for="q in qualities"
+                  :key="q.label"
+                  type="button"
+                  role="menuitemradio"
+                  :aria-checked="q.label === quality"
+                  class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left hover:bg-panel"
+                  :class="{ 'bg-panel': q.label === quality }"
+                  @click="pickQuality(q.label)"
+                >
+                  <span>{{ q.label }}</span>
+                  <IconCheck v-if="q.label === quality" class="text-white" aria-hidden="true" />
+                  <span v-else class="text-xs text-muted">{{ q.hint }}</span>
+                </button>
+              </div>
+            </span>
             <span class="h-5 w-px bg-panel" />
             <button
               type="button"
@@ -576,16 +763,41 @@ onBeforeUnmount(() => {
             >
               <IconComment aria-hidden="true" />
             </button>
-            <button
-              type="button"
-              class="grid size-8 cursor-pointer place-items-center rounded-full text-muted hover:text-white disabled:cursor-default disabled:opacity-30"
-              :disabled="!canDownload(current.status)"
-              :title="canDownload(current.status) ? 'Download' : 'Available once released'"
-              aria-label="Download"
-              @click="emit('download', current.id)"
-            >
-              <IconDownload aria-hidden="true" />
-            </button>
+            <span class="relative grid">
+              <button
+                type="button"
+                class="grid size-8 cursor-pointer place-items-center rounded-full hover:text-white disabled:cursor-default disabled:opacity-30"
+                :class="exportOpen ? 'bg-panel text-white' : 'text-muted'"
+                :disabled="!canDownload(current.status)"
+                :title="canDownload(current.status) ? 'Download' : 'Available once released'"
+                aria-label="Download"
+                :aria-haspopup="exports.length ? 'menu' : undefined"
+                :aria-expanded="exports.length ? exportOpen : undefined"
+                @click="exports.length ? (exportOpen = !exportOpen) : emit('download', current.id)"
+              >
+                <IconDownload aria-hidden="true" />
+              </button>
+              <div
+                v-if="exportOpen && exports.length"
+                class="absolute bottom-full left-1/2 z-30 mb-3 w-56 -translate-x-1/2 rounded-xl border border-border-strong bg-canvas p-1.5 text-sm shadow-2xl"
+                role="menu"
+                aria-label="Export as"
+                data-test="export-menu"
+              >
+                <p class="px-2.5 pt-1 pb-1.5 text-xs text-muted">Export as</p>
+                <button
+                  v-for="o in exports"
+                  :key="o.key"
+                  type="button"
+                  role="menuitem"
+                  class="flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg px-2.5 py-1.5 text-left hover:bg-panel"
+                  @click="pickExport(o.key)"
+                >
+                  <span>{{ o.label }}</span>
+                  <span class="text-xs text-muted">{{ o.hint }}</span>
+                </button>
+              </div>
+            </span>
             <template v-if="canReview(current.status)">
               <span class="h-5 w-px bg-panel" />
               <button
@@ -657,6 +869,44 @@ onBeforeUnmount(() => {
               <dt class="text-muted">{{ row.label }}</dt>
               <dd class="text-right">{{ row.value }}</dd>
             </div>
+            <template v-if="more.length">
+              <div class="flex justify-between gap-4">
+                <dt class="text-muted">More</dt>
+                <dd>
+                  <button
+                    type="button"
+                    class="inline-flex cursor-pointer items-center gap-1"
+                    :aria-expanded="moreOpen"
+                    @click="moreOpen = !moreOpen"
+                  >
+                    {{ moreOpen ? 'Hide' : 'Show' }}
+                    <IconChevronDown
+                      class="transition-transform"
+                      :class="{ 'rotate-180': moreOpen }"
+                      aria-hidden="true"
+                    />
+                  </button>
+                </dd>
+              </div>
+              <template v-if="moreOpen">
+                <div v-for="row in more" :key="row.label" class="flex justify-between gap-4">
+                  <dt class="text-muted">{{ row.label }}</dt>
+                  <dd class="text-right">
+                    <a
+                      v-if="row.href"
+                      :href="row.href"
+                      target="_blank"
+                      rel="noopener"
+                      class="inline-flex items-center gap-1 hover:underline"
+                    >
+                      {{ row.value }}
+                      <IconExternal aria-hidden="true" />
+                    </a>
+                    <template v-else>{{ row.value }}</template>
+                  </dd>
+                </div>
+              </template>
+            </template>
           </dl>
 
           <section aria-labelledby="activity-title" class="space-y-3">

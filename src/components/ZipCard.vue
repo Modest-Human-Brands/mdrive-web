@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { fileCount, linkValidity } from '@/domain/media'
+import { fileCount, formatTimeLeft, linkValidity } from '@/domain/media'
 import { formatBytes } from '@/domain/upload'
 import { useZipStore } from '@/stores/zip'
 import IconArrowDown from '~icons/lucide/arrow-down'
@@ -11,9 +11,11 @@ const TICKS = 56
 const zip = useZipStore()
 const ready = computed(() => zip.job?.state === 'ready')
 const title = computed(() => {
+  if (zip.expired) return 'Zip expired'
   if (zip.error) return 'Download failed'
   return ready.value ? 'Download ready' : 'Preparing download'
 })
+const left = computed(() => (zip.secondsLeft === null ? '' : formatTimeLeft(zip.secondsLeft)))
 const filename = computed(() => `${zip.name || 'Download'}.zip`)
 </script>
 
@@ -36,15 +38,38 @@ const filename = computed(() => `${zip.name || 'Download'}.zip`)
       </button>
     </div>
 
-    <p v-if="zip.error" class="text-sm text-danger" role="alert">{{ zip.error }}</p>
+    <template v-if="zip.expired">
+      <div class="space-y-0.5 text-sm">
+        <p class="font-medium">This zip is no longer available.</p>
+        <p class="text-muted">Prepare it again to get a new link.</p>
+      </div>
+      <div class="flex h-5 justify-between" aria-hidden="true">
+        <span v-for="tick in TICKS" :key="tick" class="w-0.5 rounded-full bg-border-strong" />
+      </div>
+      <div class="flex justify-between gap-3 text-sm text-muted">
+        <span class="truncate">{{ filename }}</span>
+        <span>Expired</span>
+      </div>
+      <button
+        type="button"
+        class="w-full cursor-pointer rounded-lg py-2 text-sm font-medium hover:bg-panel"
+        @click="zip.retry()"
+      >
+        Prepare again
+      </button>
+    </template>
+
+    <p v-else-if="zip.error" class="text-sm text-danger" role="alert">{{ zip.error }}</p>
 
     <template v-else>
       <div class="space-y-0.5 text-sm">
         <p v-if="ready" class="font-medium">
           {{ zip.job?.bytes ? `${formatBytes(zip.job.bytes)} zip is ready` : 'Your zip is ready' }}
         </p>
-        <p class="text-muted">
-          <template v-if="ready">{{ linkValidity(zip.job?.expiresIn) }}</template>
+        <p v-if="ready && zip.expiring" class="text-warning">Expires in {{ left }}. Save it now.</p>
+        <p v-else class="text-muted">
+          <template v-if="ready && left">Available for {{ left }}.</template>
+          <template v-else-if="ready">{{ linkValidity(zip.job?.expiresIn) }}</template>
           <template v-else>
             Zipping {{ fileCount(zip.job?.fileCount ?? 0) }}. Keep this tab open.
           </template>
@@ -62,7 +87,7 @@ const filename = computed(() => `${zip.name || 'Download'}.zip`)
           v-for="tick in TICKS"
           :key="tick"
           class="w-0.5 rounded-full"
-          :class="ready ? 'bg-success' : 'animate-pulse bg-primary'"
+          :class="ready ? (zip.expiring ? 'bg-warning' : 'bg-success') : 'animate-pulse bg-primary'"
           :style="ready ? undefined : { animationDelay: `${tick * 40}ms` }"
         />
       </div>

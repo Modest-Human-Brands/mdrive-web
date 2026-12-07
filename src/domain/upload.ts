@@ -77,3 +77,29 @@ export function timeLeft(sentNow: number, remaining: number, elapsedMs: number):
   if (seconds < 3600) return `${Math.round(seconds / 60)} min left`
   return `${Math.round(seconds / 3600)} h left`
 }
+
+/** Label and colour class of an entry's stage chip. */
+export function entryChip(entry: { status: string; progress: number }): {
+  text: string
+  cls: string
+} {
+  switch (entry.status) {
+    case 'ready':
+      return { text: 'Starting', cls: 'bg-border-strong' }
+    case 'uploading':
+      return { text: `Uploading ${entry.progress}%`, cls: 'bg-info' }
+    case 'processing':
+      return { text: 'Processing', cls: 'bg-info' }
+    case 'done':
+      return { text: 'Uploaded', cls: 'bg-success' }
+    default:
+      return { text: 'Upload failed', cls: 'bg-danger-strong' }
+  }
+}
+
+/** The button a row offers for its stage; none while the server processes it. */
+export function entryAction(entry: { status: string }): 'Retry' | 'Remove' | 'Cancel' | null {
+  if (entry.status === 'failed') return 'Retry'
+  if (entry.status === 'processing') return null
+  return entry.status === 'done' ? 'Remove' : 'Cancel'
+}

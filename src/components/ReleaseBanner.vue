@@ -7,7 +7,7 @@ const props = defineProps<{ overview: ReleaseOverview | null; team: boolean; bus
 const emit = defineEmits<{ review: []; undo: [] }>()
 
 const banners = computed(() =>
-  props.overview ? releaseBanners(props.overview.summary, props.team) : [],
+  props.overview ? releaseBanners(props.overview.summary, props.team, props.overview.request) : [],
 )
 </script>
 

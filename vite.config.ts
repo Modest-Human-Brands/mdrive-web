@@ -103,7 +103,13 @@ export default defineConfig({
     ],
   },
   plugins: lazyPlugins(() => [
-    vue(),
+    vue({
+      template: {
+        compilerOptions: {
+          isCustomElement: (tag) => tag === 'video-player' || tag === 'video-skin',
+        },
+      },
+    }),
     vueDevTools(),
     tailwindcss(),
     Icons({ compiler: 'vue3', defaultClass: 'icon' }),

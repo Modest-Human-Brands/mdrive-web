@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vite-plus/test'
 import {
   MAX_FILE_BYTES,
+  entryAction,
+  entryChip,
   formatBytes,
   resolveMimeType,
   timeLeft,
@@ -63,5 +65,21 @@ describe('upload domain', () => {
     expect(timeLeft(0, 100, 5000)).toBe('')
     expect(timeLeft(100, 100, 5000)).toBe('less than 1 min left')
     expect(timeLeft(100, 2400, 5000)).toBe('2 min left')
+  })
+})
+describe('entryChip and entryAction', () => {
+  it('names each stage', () => {
+    expect(entryChip({ status: 'ready', progress: 0 }).text).toBe('Starting')
+    expect(entryChip({ status: 'uploading', progress: 62 }).text).toBe('Uploading 62%')
+    expect(entryChip({ status: 'processing', progress: 100 }).text).toBe('Processing')
+    expect(entryChip({ status: 'done', progress: 100 }).text).toBe('Uploaded')
+    expect(entryChip({ status: 'failed', progress: 10 }).text).toBe('Upload failed')
+  })
+
+  it('offers Retry, Cancel or Remove, and nothing while processing', () => {
+    expect(entryAction({ status: 'failed' })).toBe('Retry')
+    expect(entryAction({ status: 'uploading' })).toBe('Cancel')
+    expect(entryAction({ status: 'done' })).toBe('Remove')
+    expect(entryAction({ status: 'processing' })).toBeNull()
   })
 })

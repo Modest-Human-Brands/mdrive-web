@@ -1,4 +1,5 @@
 import type { ReleaseOverview } from '@/api/projects'
+import { timeAgo } from '@/domain/comments'
 import { fileCount } from '@/domain/media'
 
 export interface ReleaseBanner {
@@ -20,9 +21,13 @@ const were = (n: number) => (n === 1 ? 'was' : 'were')
 export function releaseBanners(
   summary: ReleaseOverview['summary'],
   team: boolean,
+  request?: ReleaseOverview['request'],
+  now: number = Date.now(),
 ): ReleaseBanner[] {
   const { awaiting, held, released } = summary
   const banners: ReleaseBanner[] = []
+  const ago = request ? timeAgo(request.at, now) : ''
+  const when = ago ? ` ${ago}` : ''
 
   if (awaiting > 0) {
     banners.push({
@@ -30,8 +35,8 @@ export function releaseBanners(
       chip: 'Release requested',
       tone: 'warning',
       text: team
-        ? `The client submitted a review. ${approved(awaiting)} ready for your release approval.`
-        : `Review submitted. ${approved(awaiting)} waiting for the team to approve the release. You'll be able to download ${awaiting === 1 ? 'it' : 'them'} then.`,
+        ? `${request?.by ?? 'The client'} submitted a review${when}. ${approved(awaiting)} ready for your release approval.`
+        : `Review submitted${when}. ${approved(awaiting)} waiting for the team to approve the release. You'll be able to download ${awaiting === 1 ? 'it' : 'them'} then.`,
       action: team ? 'review' : undefined,
     })
   }

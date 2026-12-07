@@ -1,38 +1,35 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
+import PlanPreviewCard from '@/components/PlanPreviewCard.vue'
 import ProviderPicker from '@/components/ProviderPicker.vue'
 import SetupShell from '@/components/SetupShell.vue'
+import { destinationNote } from '@/domain/migration'
 import { useSetupStore } from '@/stores/setup'
 
 const setup = useSetupStore()
 const router = useRouter()
 
-const sameProvider = computed(
-  () => !!setup.source && !!setup.destination && setup.source === setup.destination,
+const ready = computed(
+  () => !!setup.source && !!setup.destination && setup.source !== setup.destination,
 )
-const ready = computed(() => !!setup.source && !!setup.destination && !sameProvider.value)
 </script>
 
 <template>
   <SetupShell
-    :step="2"
+    :step="1"
     title="Move your media"
-    lead="Bring existing files into MDrive from another storage. You can skip this and move files later."
+    lead="Choose where your files are now and where they should go."
   >
-    <ProviderPicker v-model="setup.source" label="Move from" :disabled="setup.destination" />
-    <ProviderPicker v-model="setup.destination" label="Move to" :disabled="setup.source" />
-    <p v-if="sameProvider" class="text-sm text-danger" role="alert">
-      Source and destination must be different.
-    </p>
-    <div class="flex items-center justify-between pt-2">
-      <button
-        type="button"
-        class="cursor-pointer px-4 py-2 text-sm text-muted hover:text-white"
-        @click="router.push({ name: 'setup-done' })"
-      >
-        Skip for now
-      </button>
+    <ProviderPicker
+      label="From"
+      :model-value="setup.source"
+      @update:model-value="setup.chooseSource"
+    />
+    <ProviderPicker v-model="setup.destination" label="To" destination :same-as="setup.source" />
+
+    <div class="mt-auto flex items-center justify-between border-t border-border-strong pt-5">
+      <p class="text-xs text-muted">{{ destinationNote(setup.destination) }}</p>
       <button
         type="button"
         :disabled="!ready"
@@ -42,5 +39,13 @@ const ready = computed(() => !!setup.source && !!setup.destination && !sameProvi
         Continue
       </button>
     </div>
+
+    <template #aside>
+      <PlanPreviewCard
+        v-if="setup.source"
+        :source="setup.source"
+        :destination="setup.destination"
+      />
+    </template>
   </SetupShell>
 </template>

@@ -16,6 +16,8 @@ export interface ProjectSummary {
   previewImages: string[]
 }
 
+export type ProjectStage = 'Plan' | 'Shoot' | 'Edit' | 'Delivered'
+
 export interface ProjectList {
   data: ProjectSummary[]
   totalItems: number
@@ -33,6 +35,17 @@ export interface ProjectListParams {
 export const projectsApi = {
   list: (params: ProjectListParams = {}, signal?: AbortSignal) =>
     request<ProjectList>('/projects', { query: { ...params }, signal }),
+
+  /** Team: creates a project at stage Plan. `date` is YYYY-MM-DD and defaults to today on the server. */
+  create: (body: { name: string; date?: string }) =>
+    request<ProjectSummary>('/projects', { method: 'POST', body }),
+
+  /** Team: moves a project to another stage. */
+  setStatus: (projectId: string, status: ProjectStage) =>
+    request<{ id: string; status: ProjectStage }>(`/projects/${encodeURIComponent(projectId)}`, {
+      method: 'PATCH',
+      body: { status },
+    }),
 
   get: (projectId: string, signal?: AbortSignal) =>
     request<ProjectDetail>(`/projects/${encodeURIComponent(projectId)}`, { signal }),
@@ -95,6 +108,8 @@ export interface ReleaseOverview {
     filename: string
     state: 'approved' | 'awaiting' | 'held' | 'release'
   }[]
+  /** Who asked for the release and when; null when nothing is waiting or it is unknown */
+  request?: { by: string; at: string } | null
 }
 
 export type MediaType = 'photo' | 'video' | 'audio'
@@ -164,6 +179,12 @@ export interface MediaExif {
   iso?: number
   colorProfile?: string
   location?: string
+  /** Coordinates from the file, when it has them */
+  gps?: { lat: number; lng: number }
+  /** Video codec as the processor names it (h264, hevc, …) */
+  codec?: string
+  bitDepth?: string
+  frameRate?: number
 }
 
 export interface MediaDetail extends MediaItem {

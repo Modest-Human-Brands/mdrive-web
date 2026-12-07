@@ -224,7 +224,9 @@ Bun.serve({
     if (query && req.method === 'POST') {
       const body = (await req.json().catch(() => ({}))) as any
       const all = [...pages.values()]
-        .filter((p) => p.parent.data_source_id === query[1] && matches(p, body.filter))
+        .filter(
+          (p) => !p.archived && p.parent.data_source_id === query[1] && matches(p, body.filter),
+        )
         .map(withComputed)
       const start = Number(body.start_cursor ?? 0)
       const size = Math.min(Number(body.page_size ?? 100), 100)
@@ -256,6 +258,7 @@ Bun.serve({
       if (req.method === 'PATCH') {
         const body = (await req.json()) as any
         Object.assign(page.properties, normalize(body.properties ?? {}))
+        if (typeof body.archived === 'boolean') page.archived = body.archived
         page.last_edited_time = new Date().toISOString()
         void save()
       }

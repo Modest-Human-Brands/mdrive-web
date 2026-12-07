@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vite-plus/test'
 import type { ProjectDetail } from '@/api/projects'
 import {
+  allReleased,
   canDownload,
+  deleteWarning,
   canReview,
   cssAspectRatio,
   detailRows,
@@ -13,8 +15,16 @@ import {
   nextStatus,
   reviewCounts,
   downloadMode,
+  formatCodec,
+  formatFrameRate,
+  formatTimeLeft,
+  moreRows,
   linkValidity,
   toggleId,
+  videoQualities,
+  exportOptions,
+  exportUrl,
+  exportFilename,
 } from '../media'
 
 const approval = (o: Partial<Record<string, number>> = {}) => ({
@@ -173,9 +183,118 @@ describe('detailRows', () => {
   })
 
   it('words the link lifetime', () => {
+    expect(formatTimeLeft(86340)).toBe('23 h 59 min')
+    expect(formatTimeLeft(240)).toBe('4 min')
+    expect(formatTimeLeft(20)).toBe('less than a minute')
     expect(linkValidity(3600)).toBe('The link is valid for 1 hour.')
     expect(linkValidity(86400)).toBe('The link is valid for 24 hours.')
     expect(linkValidity(900)).toBe('The link is valid for 15 minutes.')
     expect(linkValidity()).toBe('')
+  })
+
+  it('warns about deleting one or many files', () => {
+    expect(deleteWarning(1)).toContain('The file, its versions and comments are removed')
+    expect(deleteWarning(3)).toContain('These 3 files')
+    expect(deleteWarning(1)).toContain('including the client')
+  })
+
+  it('allows download only when every selected file is released', () => {
+    const items = [
+      { id: 'a', status: 'release' },
+      { id: 'b', status: 'approved' },
+    ] as never
+    expect(allReleased(items, ['a'])).toBe(true)
+    expect(allReleased(items, ['a', 'b'])).toBe(false)
+  })
+})
+describe('moreRows', () => {
+  const item = {
+    id: 'm1',
+    url: 'u',
+    filename: 'clip.mp4',
+    status: 'pending' as const,
+    type: 'video' as const,
+    metadata: {},
+  }
+
+  it('lists codec, bit depth, frame rate and GPS in that order', () => {
+    const rows = moreRows({
+      ...item,
+      exif: {
+        codec: 'h264',
+        bitDepth: '8 bit',
+        frameRate: 29.97,
+        gps: { lat: 26.9124, lng: 75.7873 },
+      },
+    })
+    expect(rows.map((r) => [r.label, r.value])).toEqual([
+      ['Codec', 'H.264 (AVC)'],
+      ['Bit depth', '8 bit'],
+      ['Frame rate', '29.97 fps'],
+      ['GPS', '26.91240, 75.78730'],
+    ])
+    expect(rows[3]!.href).toBe('https://www.google.com/maps?q=26.9124,75.7873')
+  })
+
+  it('leaves out what the file does not have', () => {
+    expect(moreRows({ ...item, exif: null })).toEqual([])
+    expect(moreRows({ ...item, exif: { bitDepth: '10 bit' } }).map((r) => r.label)).toEqual([
+      'Bit depth',
+    ])
+    expect(moreRows(item)).toEqual([])
+  })
+
+  it('names codecs and frame rates', () => {
+    expect(formatCodec('hevc')).toBe('H.265 (HEVC)')
+    expect(formatCodec('mjpeg')).toBe('MJPEG')
+    expect(formatFrameRate(24)).toBe('24 fps')
+    expect(formatFrameRate(23.976023)).toBe('23.98 fps')
+  })
+})
+describe('videoQualities', () => {
+  const url = 'https://cdn.test/media/video/s_1280x720/clip.mp4'
+
+  it('offers every size up to the source, sharpest first, by swapping the size in the URL', () => {
+    const list = videoQualities(url, '1920 × 1080')
+    expect(list.map((q) => q.label)).toEqual(['1080p', '720p', '480p'])
+    expect(list[0]!.url).toBe('https://cdn.test/media/video/s_1920x1080/clip.mp4')
+    expect(list[2]!.url).toBe('https://cdn.test/media/video/s_854x480/clip.mp4')
+  })
+
+  it('leaves out sizes the source does not reach, judging a portrait clip by its short side', () => {
+    expect(videoQualities(url, '1596 × 898').map((q) => q.label)).toEqual(['720p', '480p'])
+    expect(videoQualities(url, '720p').map((q) => q.label)).toEqual(['720p', '480p'])
+    expect(videoQualities(url, '720 × 1280').map((q) => q.label)).toEqual(['720p', '480p'])
+  })
+
+  it('offers all sizes when the source size is unknown and the smallest for a tiny clip', () => {
+    expect(videoQualities(url).map((q) => q.label)).toEqual(['1080p', '720p', '480p'])
+    expect(videoQualities(url, '320 × 240').map((q) => q.label)).toEqual(['480p'])
+  })
+
+  it('offers nothing when the URL carries no size', () => {
+    expect(videoQualities('/clip.mp4', '1920 × 1080')).toEqual([])
+  })
+})
+describe('export as', () => {
+  it('offers the formats for a photo only, with the original shown by its type and size', () => {
+    const photo = { type: 'photo' as const, filename: 'a.jpg', sizeBytes: 4_300_000 }
+    const list = exportOptions(photo)
+    expect(list.map((o) => o.key)).toEqual(['original', 'web', 'webp', 'avif'])
+    expect(list[0]!.hint).toBe('JPG · 4.1 MB')
+    expect(exportOptions({ ...photo, type: 'video' as const })).toEqual([])
+    expect(exportOptions({ ...photo, sizeBytes: null })[0]!.hint).toBe('JPG')
+  })
+
+  it('swaps the size args of the image URL for the export args', () => {
+    const url = 'https://cdn.test/media/image/s_810x1080/photo-1'
+    expect(exportUrl(url, 'web')).toBe('https://cdn.test/media/image/f_jpeg,w_2048/photo-1')
+    expect(exportUrl(url, 'avif')).toBe('https://cdn.test/media/image/f_avif/photo-1')
+    expect(exportUrl('/poster.jpg', 'webp')).toBeNull()
+  })
+
+  it('renames the file with the new extension', () => {
+    expect(exportFilename('Desert Look.07.jpg', 'webp')).toBe('Desert Look.07.webp')
+    expect(exportFilename('noext', 'web')).toBe('noext.jpg')
   })
 })

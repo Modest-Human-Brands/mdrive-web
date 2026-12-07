@@ -2,7 +2,14 @@ import { computed, ref, watch, type Ref } from 'vue'
 import { ApiError } from '@/api/http'
 import { mediaApi, type ReviewDecision } from '@/api/media'
 import { projectsApi, type MediaItem, type ProjectDetail } from '@/api/projects'
-import { reviewCounts, tabStatuses, type ReviewStatus } from '@/domain/media'
+import {
+  exportFilename,
+  exportUrl,
+  reviewCounts,
+  tabStatuses,
+  type ExportKey,
+  type ReviewStatus,
+} from '@/domain/media'
 
 const PAGE_SIZE = 24
 
@@ -99,6 +106,26 @@ export function useProjectMedia(projectId: Ref<string>) {
     }
   }
 
+  /** Team: deletes or moves files, then reloads the list and counts. Returns whether it worked. */
+  const working = ref(false)
+  async function change(run: () => Promise<unknown>): Promise<boolean> {
+    working.value = true
+    actionError.value = null
+    try {
+      await run()
+      await refresh()
+      return true
+    } catch (e) {
+      actionError.value = messageOf(e)
+      return false
+    } finally {
+      working.value = false
+    }
+  }
+  const remove = (ids: string[]) => change(() => mediaApi.remove(ids))
+  const move = (ids: string[], targetProjectId: string) =>
+    change(() => mediaApi.move(ids, targetProjectId))
+
   /** Fetches presigned URLs and starts a browser download for each. */
   async function download(ids: string[]) {
     actionError.value = null
@@ -107,6 +134,23 @@ export function useProjectMedia(projectId: Ref<string>) {
       for (const asset of assets) startDownload(asset.downloadUrl, asset.filename)
     } catch (e) {
       actionError.value = messageOf(e)
+    }
+  }
+
+  /** Saves a photo as another format or size, made by the image route. */
+  async function exportAs(id: string, key: Exclude<ExportKey, 'original'>) {
+    actionError.value = null
+    const item = items.value.find((i) => i.id === id)
+    const url = item && exportUrl(item.url, key)
+    if (!item || !url) return
+    try {
+      const res = await fetch(url)
+      if (!res.ok) throw new Error(String(res.status))
+      const href = URL.createObjectURL(await res.blob())
+      startDownload(href, exportFilename(item.filename, key))
+      setTimeout(() => URL.revokeObjectURL(href), 10_000)
+    } catch {
+      actionError.value = 'Could not export this file. Try again.'
     }
   }
 
@@ -137,7 +181,11 @@ export function useProjectMedia(projectId: Ref<string>) {
     refresh,
     loadMore,
     setStatus,
+    working,
+    remove,
+    move,
     download,
+    exportAs,
     ensureLoaded,
   }
 }

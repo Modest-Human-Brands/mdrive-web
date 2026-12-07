@@ -1,8 +1,17 @@
 <script setup lang="ts">
 import { fileCount } from '@/domain/media'
 
-defineProps<{ count: number }>()
-const emit = defineEmits<{ clear: []; download: [] }>()
+withDefaults(
+  defineProps<{
+    count: number
+    /** Team: Move and Delete are offered */
+    team?: boolean
+    /** Download needs every selected file to be released */
+    canDownload?: boolean
+  }>(),
+  { canDownload: true },
+)
+const emit = defineEmits<{ clear: []; download: []; move: []; remove: [] }>()
 </script>
 
 <template>
@@ -16,7 +25,24 @@ const emit = defineEmits<{ clear: []; download: [] }>()
     <button type="button" class="cursor-pointer text-muted hover:text-white" @click="emit('clear')">
       Clear
     </button>
+    <template v-if="team">
+      <button
+        type="button"
+        class="cursor-pointer text-muted hover:text-white"
+        @click="emit('move')"
+      >
+        Move
+      </button>
+      <button
+        type="button"
+        class="cursor-pointer text-danger hover:opacity-80"
+        @click="emit('remove')"
+      >
+        Delete
+      </button>
+    </template>
     <button
+      v-if="canDownload"
       type="button"
       class="cursor-pointer rounded-full bg-white px-4 py-2 font-medium text-canvas"
       @click="emit('download')"

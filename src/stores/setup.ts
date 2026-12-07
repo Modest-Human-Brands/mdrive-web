@@ -28,6 +28,12 @@ export const useSetupStore = defineStore('setup', () => {
   const destination = ref<ProviderId | null>(null)
   const kinds = ref<KindId[]>(['photos', 'videos', 'audio', 'documents'])
 
+  /** Picking a source that is the chosen destination clears the destination. */
+  function chooseSource(id: ProviderId) {
+    source.value = id
+    if (destination.value === id) destination.value = null
+  }
+
   function plan(): MigrationPlan {
     return { source: source.value, destination: destination.value, kinds: [...kinds.value] }
   }
@@ -59,5 +65,16 @@ export const useSetupStore = defineStore('setup', () => {
     }
   }
 
-  return { onboarded, source, destination, kinds, plan, error, toggle, complete, reset }
+  return {
+    onboarded,
+    source,
+    destination,
+    kinds,
+    chooseSource,
+    plan,
+    error,
+    toggle,
+    complete,
+    reset,
+  }
 })

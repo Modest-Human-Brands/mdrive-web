@@ -1,6 +1,6 @@
 import { computed, ref, shallowReactive } from 'vue'
 import { defineStore } from 'pinia'
-import { useUploader } from '@/composables/useUploader'
+import { useUploader, type UploadEntry } from '@/composables/useUploader'
 
 type Uploader = ReturnType<typeof useUploader>
 
@@ -33,5 +33,24 @@ export const useUploadsStore = defineStore('uploads', () => {
     if (!u.running.value && !u.entries.value.some((e) => e.status === 'failed')) u.reset()
   }
 
-  return { forProject, entries, running, dialogOpen, cardOpen, dismiss, clearFinished }
+  const owner = (entry: UploadEntry) =>
+    [...uploaders.values()].find((u) => u.entries.value.some((e) => e.key === entry.key))
+
+  /** Uploads a failed file again, from whichever project it belongs to. */
+  const retry = (entry: UploadEntry) => void owner(entry)?.retry(entry)
+
+  /** Cancels a running file or drops a finished one from the list. */
+  const remove = (entry: UploadEntry) => owner(entry)?.remove(entry)
+
+  return {
+    forProject,
+    entries,
+    running,
+    dialogOpen,
+    cardOpen,
+    dismiss,
+    clearFinished,
+    retry,
+    remove,
+  }
 })

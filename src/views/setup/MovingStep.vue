@@ -31,7 +31,7 @@ function stop() {
 </script>
 
 <template>
-  <SetupShell :step="2" title="Moving your media" lead="Keep this tab open until it finishes.">
+  <SetupShell :step="3" title="Moving your media" lead="Keep this tab open until it finishes.">
     <div class="space-y-3 rounded-xl border border-border bg-raised p-5">
       <div class="flex justify-between text-sm">
         <span>{{ progress.moved }} of {{ progress.total }} files</span>

@@ -23,7 +23,7 @@ const comment = (commentId: string, name: string, minute: number, extra = {}) =>
   ...extra,
 })
 
-async function mountViewer() {
+async function mountViewer(extra: Record<string, unknown> = {}) {
   query.mockResolvedValue({
     timelines: {
       m1: [
@@ -50,6 +50,7 @@ async function mountViewer() {
       ],
       mediaId: 'm1',
       projectName: 'P',
+      ...extra,
     },
   })
   await flushPromises()
@@ -150,8 +151,7 @@ describe('MediaViewer comments', () => {
     await flushPromises()
 
     expect(wrapper.get('video').attributes('src')).toBe('/clip.mp4')
-    expect(wrapper.findAll('[data-test="scrub-mark"]')).toHaveLength(2)
-    expect(wrapper.get('[data-test="scrub-bar"]').text()).toContain('2 timecoded pins')
+    expect(wrapper.get('[data-test="pin-hint"]').text()).toContain('2 timecoded pins')
     expect(wrapper.get('[data-test="comment"]').text()).toContain('00:07')
     // At 00:00 no timed pin is near, so none is drawn on the picture.
     expect(wrapper.findAll('[data-test="pin"]')).toHaveLength(0)
@@ -159,7 +159,10 @@ describe('MediaViewer comments', () => {
     const stage = wrapper.get('[data-test="stage"]')
     stage.element.getBoundingClientRect = () =>
       ({ left: 0, top: 0, width: 200, height: 100 }) as DOMRect
+    // On a video a shift-click pins; a plain click is left to the player.
     await stage.trigger('click', { clientX: 100, clientY: 50 })
+    expect(wrapper.find('[data-test="composer"]').exists()).toBe(false)
+    await stage.trigger('click', { clientX: 100, clientY: 50, shiftKey: true })
     const composer = wrapper.get('[data-test="composer"]')
     await composer.get('input').setValue('cut here')
     await composer.trigger('submit')
@@ -169,5 +172,130 @@ describe('MediaViewer comments', () => {
       coordinates: { x: 50, y: 50 },
       timecodeSec: 0,
     })
+  })
+})
+
+describe('MediaViewer team menu', () => {
+  beforeEach(() => vi.clearAllMocks())
+
+  it('has no menu for a client', async () => {
+    const wrapper = await mountViewer()
+    expect(wrapper.find('[aria-label="More actions"]').exists()).toBe(false)
+  })
+
+  it('offers Download, Move and Delete to the team', async () => {
+    const wrapper = await mountViewer({ team: true })
+    await wrapper.get('[aria-label="More actions"]').trigger('click')
+    expect(wrapper.findAll('[role="menuitem"]').map((i) => i.text())).toEqual([
+      'Download',
+      'Move to project…',
+      'Delete',
+    ])
+    // The file is not released, so Download is off.
+    expect(wrapper.get('[role="menuitem"]').attributes('disabled')).toBeDefined()
+  })
+
+  it('asks the page to move the open file', async () => {
+    const wrapper = await mountViewer({ team: true })
+    await wrapper.get('[aria-label="More actions"]').trigger('click')
+    await wrapper.findAll('[role="menuitem"]')[1]!.trigger('click')
+    expect(wrapper.emitted('move')).toEqual([['m1']])
+  })
+
+  it('confirms in a card before asking to delete', async () => {
+    const wrapper = await mountViewer({ team: true })
+    await wrapper.get('[aria-label="More actions"]').trigger('click')
+    await wrapper.findAll('[role="menuitem"]')[2]!.trigger('click')
+    expect(wrapper.text()).toContain('Delete a.jpg')
+    expect(wrapper.emitted('remove')).toBeUndefined()
+    await wrapper.get('[aria-labelledby="delete-title"] form').trigger('submit')
+    expect(wrapper.emitted('remove')).toEqual([['m1']])
+  })
+
+  it('switches a video to another quality from the gear menu', async () => {
+    query.mockResolvedValue({ timelines: { v1: [] } })
+    const wrapper = mount(MediaViewer, {
+      props: {
+        items: [
+          {
+            id: 'v1',
+            url: '/poster.jpg',
+            videoUrl: 'https://cdn.test/media/video/s_1280x720/clip.mp4',
+            filename: 'clip.mp4',
+            status: 'pending',
+            type: 'video',
+            metadata: { resolution: '1920 × 1080' },
+          },
+        ],
+        mediaId: 'v1',
+        projectName: 'P',
+      },
+    })
+    await flushPromises()
+    expect(wrapper.get('video').attributes('src')).toContain('s_1280x720')
+
+    await wrapper.get('[aria-label="Quality"]').trigger('click')
+    const items = wrapper.get('[data-test="quality-menu"]').findAll('[role="menuitemradio"]')
+    expect(items.map((i) => i.text())).toEqual(['1080pSharpest', '720p', '480pSaves data'])
+    expect(items[1]!.attributes('aria-checked')).toBe('true')
+
+    await items[2]!.trigger('click')
+    expect(wrapper.get('video').attributes('src')).toContain('s_854x480')
+    expect(wrapper.find('[data-test="quality-menu"]').exists()).toBe(false)
+  })
+
+  it('has no quality gear on a picture', async () => {
+    const wrapper = await mountViewer()
+    expect(wrapper.find('[aria-label="Quality"]').exists()).toBe(false)
+  })
+
+  it('opens an Export as menu from Download on a photo and sends the pick', async () => {
+    const wrapper = await mountViewer({
+      items: [
+        {
+          id: 'm1',
+          url: 'https://cdn.test/media/image/s_810x1080/m1',
+          filename: 'a.jpg',
+          status: 'release',
+          type: 'photo',
+          sizeBytes: 4_300_000,
+          metadata: {},
+        },
+      ],
+    })
+    await wrapper.get('[aria-label="Download"]').trigger('click')
+    const rows = wrapper.get('[data-test="export-menu"]').findAll('[role="menuitem"]')
+    expect(rows.map((r) => r.text())).toEqual([
+      'OriginalJPG · 4.1 MB',
+      'Web sizeJPG · 2048 px',
+      'WebPSmaller file',
+      'AVIFSmallest file',
+    ])
+    await rows[2]!.trigger('click')
+    expect(wrapper.emitted('export')).toEqual([['m1', 'webp']])
+    expect(wrapper.find('[data-test="export-menu"]').exists()).toBe(false)
+
+    await wrapper.get('[aria-label="Download"]').trigger('click')
+    await wrapper.findAll('[role="menuitem"]')[0]!.trigger('click')
+    expect(wrapper.emitted('download')).toEqual([['m1']])
+  })
+
+  it('downloads a video directly, with no menu', async () => {
+    const wrapper = await mountViewer({
+      items: [
+        {
+          id: 'm1',
+          url: '/p.jpg',
+          videoUrl: 'https://cdn.test/media/video/s_1280x720/m1',
+          filename: 'a.mp4',
+          status: 'release',
+          type: 'video',
+          metadata: {},
+        },
+      ],
+    })
+    await wrapper.get('[aria-label="Download"]').trigger('click')
+    expect(wrapper.find('[data-test="export-menu"]').exists()).toBe(false)
+    expect(wrapper.emitted('download')).toEqual([['m1']])
   })
 })

@@ -22,6 +22,9 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 const messageOf = (e: unknown) =>
   e instanceof ApiError || e instanceof Error ? e.message : 'Upload failed'
 
+/** Shared across projects so row keys stay unique in the progress card. */
+let seq = 0
+
 export function useUploader(projectId: Ref<string>) {
   const entries = ref<UploadEntry[]>([])
   /** Keys of entries that belong to a batch in flight. */
@@ -29,7 +32,6 @@ export function useUploader(projectId: Ref<string>) {
   const running = computed(() => claimed.size > 0)
   const rejected = ref<string[]>([])
   const controllers = new Map<string, AbortController>()
-  let seq = 0
 
   const pending = computed(() => entries.value.filter((e) => e.status === 'ready'))
   const finished = computed(

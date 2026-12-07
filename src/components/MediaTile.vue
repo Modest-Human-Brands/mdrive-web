@@ -11,7 +11,13 @@ import {
   mediaStatusTone,
 } from '@/domain/media'
 
-const props = defineProps<{ item: MediaItem; selected?: boolean; selecting?: boolean }>()
+const props = defineProps<{
+  item: MediaItem
+  selected?: boolean
+  selecting?: boolean
+  /** Team can select files in any status; others only released ones */
+  selectAny?: boolean
+}>()
 const emit = defineEmits<{ open: [id: string]; download: [id: string]; toggle: [id: string] }>()
 
 const toneClass = computed(
@@ -75,7 +81,7 @@ const toneClass = computed(
       </div>
     </button>
     <button
-      v-if="canDownload(item.status)"
+      v-if="selectAny || canDownload(item.status)"
       type="button"
       class="absolute top-11 left-2 grid size-6 cursor-pointer place-items-center rounded-full border"
       :class="[

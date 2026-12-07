@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { fileCount } from '@/domain/media'
-import { formatBytes, timeLeft, uploadProgress } from '@/domain/upload'
+import { entryAction, entryChip, formatBytes, timeLeft, uploadProgress } from '@/domain/upload'
 import { useUploadsStore } from '@/stores/uploads'
+import type { UploadEntry } from '@/composables/useUploader'
 import IconArrowUp from '~icons/lucide/arrow-up'
+import IconFilm from '~icons/lucide/film'
+import IconImage from '~icons/lucide/image'
 import IconX from '~icons/lucide/x'
 
 const TICKS = 56
@@ -28,6 +31,11 @@ const title = computed(() => {
   if (uploads.running) return `Uploading ${fileCount(files)}`
   return failedFiles ? `${fileCount(failedFiles)} failed to upload` : 'Upload complete'
 })
+
+function act(entry: UploadEntry) {
+  if (entryAction(entry) === 'Retry') uploads.retry(entry)
+  else uploads.remove(entry)
+}
 
 const warnOnLeave = (e: BeforeUnloadEvent) => e.preventDefault()
 
@@ -94,12 +102,42 @@ onBeforeUnmount(() => window.removeEventListener('beforeunload', warnOnLeave))
         <span>{{ totals.percent }}%</span>
       </div>
     </template>
-    <p v-else class="text-sm text-muted">
-      {{
-        totals.failedFiles
-          ? 'Open + New on the project to retry.'
-          : `${fileCount(totals.files)} uploaded.`
-      }}
-    </p>
+    <template v-else>
+      <p class="text-sm font-medium">{{ fileCount(totals.files - totals.failedFiles) }} uploaded</p>
+    </template>
+
+    <ul class="max-h-60 space-y-2 overflow-y-auto" data-test="card-files">
+      <li
+        v-for="entry in uploads.entries"
+        :key="entry.key"
+        class="rounded-xl border border-border-strong bg-canvas px-3 py-1.5"
+        data-test="card-file"
+      >
+        <div class="flex min-h-9 items-center gap-2.5">
+          <component
+            :is="entry.file.type.startsWith('video') ? IconFilm : IconImage"
+            class="shrink-0"
+            aria-hidden="true"
+          />
+          <span class="min-w-0 truncate text-sm font-medium">{{ entry.file.name }}</span>
+          <span
+            class="shrink-0 rounded-full px-2 py-1 text-xs font-medium text-white"
+            :class="entryChip(entry).cls"
+          >
+            {{ entryChip(entry).text }}
+          </span>
+          <button
+            v-if="entryAction(entry)"
+            type="button"
+            class="ml-auto shrink-0 cursor-pointer px-2 py-1.5 text-sm font-medium text-muted hover:text-white"
+            :aria-label="`${entryAction(entry)} ${entry.file.name}`"
+            @click="act(entry)"
+          >
+            {{ entryAction(entry) }}
+          </button>
+        </div>
+        <p v-if="entry.error" class="text-xs text-danger">{{ entry.error }}</p>
+      </li>
+    </ul>
   </section>
 </template>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import type { UploadEntry } from '@/composables/useUploader'
-import { ACCEPT, ACCEPTED_LABEL } from '@/domain/upload'
+import { ACCEPT, ACCEPTED_LABEL, entryChip as chip } from '@/domain/upload'
 import { useUploadsStore } from '@/stores/uploads'
 import IconCloudUpload from '~icons/lucide/cloud-upload'
 import IconFilm from '~icons/lucide/film'
@@ -37,21 +37,6 @@ function onDrop(e: DragEvent) {
   addFiles([...(e.dataTransfer?.files ?? [])])
 }
 
-function chip(entry: UploadEntry): { text: string; cls: string } {
-  switch (entry.status) {
-    case 'ready':
-      return { text: 'Starting', cls: 'bg-border-strong' }
-    case 'uploading':
-      return { text: `Uploading ${entry.progress}%`, cls: 'bg-info' }
-    case 'processing':
-      return { text: 'Processing', cls: 'bg-info' }
-    case 'done':
-      return { text: 'Uploaded', cls: 'bg-success' }
-    default:
-      return { text: 'Upload failed', cls: 'bg-danger-strong' }
-  }
-}
-
 function actionFor(entry: UploadEntry): { label: string; run: () => void } | null {
   const current = uploader.value
   if (entry.status === 'failed') return { label: 'Retry', run: () => void current.retry(entry) }
@@ -62,7 +47,8 @@ function actionFor(entry: UploadEntry): { label: string; run: () => void } | nul
 
 /** Closes the dialog and leaves the uploads running, shown in the progress card. */
 function hide() {
-  if (running.value) uploads.cardOpen = true
+  // Failed files stay in the card so they can be retried there.
+  if (running.value || entries.value.some((e) => e.status === 'failed')) uploads.cardOpen = true
   else uploads.clearFinished(uploader.value)
   emit('close')
 }
