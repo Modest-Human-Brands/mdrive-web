@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.0.12
+
+[compare changes](https://github.com/shba007/mdrive-web/compare/v0.0.11...v0.0.12)
+
+### 💅 Refactors
+
+- Remove help text from user id and api key fields in AccessForm ([6ab4113](https://github.com/shba007/mdrive-web/commit/6ab4113))
+- Access management and UI components ([9c330dc](https://github.com/shba007/mdrive-web/commit/9c330dc))
+
+### ❤️ Contributors
+
+- Shirsendu Bairagi ([@shba007](https://github.com/shba007))
+
 ## v0.0.11
 
 [compare changes](https://github.com/shba007/mdrive-web/compare/v0.0.10...v0.0.11)
