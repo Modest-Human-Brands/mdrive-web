@@ -12,7 +12,7 @@ export const accessFormSchema = z.object({
   organizationId: required('Enter your organization ID'),
   userId: required('Enter your user ID').refine(
     isNotionPageId,
-    'Use the id of your page in the Notion User database: 32 characters',
+    'Enter a valid user ID: 32 characters, dashes optional',
   ),
   apiKey: required('Enter your API key'),
 })

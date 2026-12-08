@@ -34,7 +34,6 @@ const fields = [
     icon: IconUser,
     placeholder: 'Your user id',
     autocomplete: 'username',
-    help: 'The id of your page in the Notion User database: 32 characters, dashes optional.',
   },
   {
     key: 'apiKey',
@@ -107,7 +106,6 @@ function disconnect() {
         <p v-if="errorOf(field.key)" role="alert" class="pt-1.5 text-xs text-danger">
           {{ errorOf(field.key) }}
         </p>
-        <p v-else-if="'help' in field" class="pt-1.5 text-xs text-muted">{{ field.help }}</p>
       </div>
     </div>
 
