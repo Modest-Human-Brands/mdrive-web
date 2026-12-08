@@ -20,7 +20,7 @@ describe('request', () => {
     await request('/projects', { query: { status: 'Shoot', search: '' } })
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
     expect(url).toBe('/api/projects?status=Shoot')
-    expect(init.headers).toMatchObject({
+    expect(Object.fromEntries(new Headers(init.headers))).toMatchObject({
       'x-api-key': 'secret',
       'x-org-id': 'org-1',
       'x-user-id': 'u',

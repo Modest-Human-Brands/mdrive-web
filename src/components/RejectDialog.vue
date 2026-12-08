@@ -1,5 +1,7 @@
 <script setup lang="ts">
+import { Form, useForm } from 'notform'
 import { computed, ref, watch } from 'vue'
+import { z } from 'zod'
 import IconText from '~icons/lucide/text-align-start'
 
 const props = defineProps<{
@@ -10,17 +12,26 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ close: []; submit: [reason: string] }>()
 
-const reason = ref('')
+const form = useForm({
+  schema: z.object({ reason: z.string().trim().min(1) }),
+  initialValues: { reason: '' },
+})
 const field = ref<HTMLTextAreaElement>()
 watch(field, (el) => el?.focus(), { flush: 'post' })
-const canSubmit = computed(() => !!reason.value.trim() && !props.posting)
+const canSubmit = computed(() => !!form.values.reason.trim() && !props.posting)
 
 watch(
   () => props.open,
   (open) => {
-    if (open) reason.value = ''
+    if (open) form.reset({ reason: '' })
   },
 )
+
+async function submit() {
+  if (!canSubmit.value) return
+  const checked = await form.validate()
+  if (!checked.issues) emit('submit', checked.value.reason)
+}
 </script>
 
 <template>
@@ -32,9 +43,10 @@ watch(
     aria-labelledby="reject-title"
     @keydown.esc.stop="emit('close')"
   >
-    <form
+    <Form
+      :form="form"
       class="pointer-events-auto w-full max-w-[26.25rem] space-y-3 rounded-2xl border border-border-strong bg-raised p-4 shadow-2xl"
-      @submit.prevent="canSubmit && emit('submit', reason.trim())"
+      @submit.prevent="submit"
     >
       <h2 id="reject-title" class="text-sm font-medium break-words">Reject {{ filename }}</h2>
       <label class="flex flex-wrap items-start gap-x-3 gap-y-1 border-b border-white/10 pb-2">
@@ -44,7 +56,7 @@ watch(
         </span>
         <textarea
           ref="field"
-          v-model="reason"
+          v-model="form.values.reason"
           rows="3"
           placeholder="Why is it rejected?"
           class="min-h-18 min-w-40 flex-1 resize-none rounded bg-transparent text-sm outline-none focus-visible:outline-1 focus-visible:outline-solid focus-visible:outline-border-strong"
@@ -67,6 +79,6 @@ watch(
           {{ posting ? 'Sending…' : 'Send rejection' }}
         </button>
       </div>
-    </form>
+    </Form>
   </div>
 </template>

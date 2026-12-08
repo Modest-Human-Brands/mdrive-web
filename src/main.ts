@@ -5,6 +5,7 @@ import App from './App.vue'
 import { UNAUTHORIZED_EVENT } from './api/http'
 import router from './router'
 import { useAccessStore } from './stores/access'
+import '@fontsource-variable/geist'
 import './style.css'
 
 const app = createApp(App)

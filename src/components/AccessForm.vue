@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
-import { isNotionPageId } from '@/domain/access'
+import { Form, useForm } from 'notform'
+import { computed, ref, watch } from 'vue'
+import { accessFormSchema } from '@/domain/access'
 import { useAccessStore } from '@/stores/access'
 import IconHash from '~icons/lucide/hash'
 import IconKey from '~icons/lucide/key-round'
@@ -10,118 +11,122 @@ const emit = defineEmits<{ saved: [] }>()
 
 const access = useAccessStore()
 
-const form = reactive({
-  organizationId: access.organizationId,
-  userId: access.userId,
-  apiKey: access.apiKey,
+const form = useForm({
+  schema: accessFormSchema,
+  initialValues: {
+    organizationId: access.organizationId,
+    userId: access.userId,
+    apiKey: access.apiKey,
+  },
 })
 
-const userIdInvalid = computed(() => !!form.userId.trim() && !isNotionPageId(form.userId))
+const fields = [
+  {
+    key: 'organizationId',
+    label: 'Organization ID',
+    icon: IconHash,
+    placeholder: 'modest-human-brands',
+    autocomplete: 'organization',
+  },
+  {
+    key: 'userId',
+    label: 'User ID',
+    icon: IconUser,
+    placeholder: 'Your user id',
+    autocomplete: 'username',
+    help: 'The id of your page in the Notion User database: 32 characters, dashes optional.',
+  },
+  {
+    key: 'apiKey',
+    label: 'API key',
+    icon: IconKey,
+    placeholder: '••••••••••••',
+    autocomplete: 'current-password',
+    type: 'password',
+  },
+] as const
 
-const canSubmit = computed(
-  () => !!form.organizationId.trim() && isNotionPageId(form.userId) && !!form.apiKey.trim(),
+type Key = (typeof fields)[number]['key']
+
+/** Continue stays off until all three details are typed. */
+const ready = computed(() => fields.every(({ key }) => form.values[key].trim() !== ''))
+const errorOf = (key: Key) => form.field(key).errors[0]?.message
+
+// Once a submit showed errors, they follow the typing.
+watch(
+  () => ({ ...form.values }),
+  () => {
+    if (form.errors.length) void form.validate()
+  },
 )
 
-const checking = ref(false)
+const busy = ref(false)
 const failure = ref('')
+/** A rejection of saved details (from any screen) shows here too. */
+const serverError = computed(() =>
+  access.rejection ? `The server rejected these details: ${access.rejection}` : failure.value,
+)
 
 /** Saves the details, then asks the API who this is so a wrong key or user shows here. */
 async function submit() {
-  if (!canSubmit.value || checking.value) return
-  access.save({ ...form })
-  checking.value = true
+  failure.value = ''
+  if (busy.value || (await form.validate()).issues) return
+  access.save({ ...form.values })
+  busy.value = true
   failure.value = (await access.loadProfile()) ?? ''
-  checking.value = false
-  if (!failure.value) emit('saved')
+  busy.value = false
+  if (!serverError.value) emit('saved')
 }
 
 function disconnect() {
   access.clear()
-  form.organizationId = form.userId = form.apiKey = ''
+  form.reset({ organizationId: '', userId: '', apiKey: '' })
 }
 </script>
 
 <template>
-  <form class="space-y-1" @submit.prevent="submit">
-    <p
-      v-if="access.rejection"
-      class="mb-3 rounded-md border border-danger/50 p-3 text-sm text-danger"
-      role="alert"
-    >
-      The server rejected these details: {{ access.rejection }}
-    </p>
-    <p
-      v-else-if="failure"
-      class="mb-3 rounded-md border border-danger/50 p-3 text-sm text-danger"
-      role="alert"
-    >
-      {{ failure }}
-    </p>
-
-    <label class="flex items-center gap-3 border-b border-white/10 py-4">
-      <span class="flex w-36 shrink-0 items-center gap-2 text-sm text-muted">
-        <IconHash class="opacity-70" aria-hidden="true" /> Organization ID
-      </span>
-      <input
-        v-model="form.organizationId"
-        type="text"
-        autocomplete="off"
-        placeholder="red-cat-pictures-3"
-        class="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted"
-      />
-    </label>
-
+  <Form :form="form" class="flex flex-col gap-5" novalidate @submit.prevent="submit">
     <div>
-      <label class="flex items-center gap-3 border-b border-white/10 py-4">
-        <span class="flex w-36 shrink-0 items-center gap-2 text-sm text-muted">
-          <IconUser class="opacity-70" aria-hidden="true" /> User ID
-        </span>
-        <input
-          v-model="form.userId"
-          type="text"
-          autocomplete="off"
-          placeholder="Notion user page id"
-          :aria-invalid="userIdInvalid"
-          aria-describedby="user-id-hint"
-          class="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted aria-invalid:text-danger"
-        />
-      </label>
-      <p
-        id="user-id-hint"
-        class="pt-1.5 text-xs"
-        :class="userIdInvalid ? 'text-danger' : 'text-muted'"
-      >
-        The id of your page in the Notion User database: 32 characters, dashes optional.
-      </p>
+      <div v-for="field in fields" :key="field.key">
+        <label class="flex items-center gap-3 border-b border-white/10 py-4">
+          <span class="flex w-36 shrink-0 items-center gap-2 text-sm text-muted">
+            <component :is="field.icon" class="size-4 opacity-70" aria-hidden="true" />
+            {{ field.label }}
+          </span>
+          <input
+            v-model="form.values[field.key]"
+            :type="'type' in field ? field.type : 'text'"
+            :placeholder="field.placeholder"
+            :autocomplete="field.autocomplete"
+            autocapitalize="off"
+            spellcheck="false"
+            :aria-invalid="!!errorOf(field.key)"
+            class="min-w-0 flex-1 bg-transparent text-sm text-white outline-none placeholder:text-muted"
+          />
+        </label>
+        <p v-if="errorOf(field.key)" role="alert" class="pt-1.5 text-xs text-danger">
+          {{ errorOf(field.key) }}
+        </p>
+        <p v-else-if="'help' in field" class="pt-1.5 text-xs text-muted">{{ field.help }}</p>
+      </div>
     </div>
 
-    <label class="flex items-center gap-3 border-b border-white/10 py-4">
-      <span class="flex w-36 shrink-0 items-center gap-2 text-sm text-muted">
-        <IconKey class="opacity-70" aria-hidden="true" /> API key
-      </span>
-      <input
-        v-model="form.apiKey"
-        type="password"
-        autocomplete="off"
-        placeholder="x-api-key"
-        class="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted"
-      />
-    </label>
+    <p v-if="serverError" role="alert" class="text-sm text-danger">{{ serverError }}</p>
 
     <button
       type="submit"
-      :disabled="!canSubmit || checking"
-      class="mt-5 w-full cursor-pointer rounded-lg bg-white px-6 py-2.5 text-sm font-medium text-canvas disabled:cursor-not-allowed disabled:bg-panel disabled:text-muted"
+      :disabled="busy || !ready"
+      class="h-10 w-full cursor-pointer rounded-lg bg-white text-sm font-medium text-canvas disabled:cursor-not-allowed disabled:bg-panel disabled:text-muted"
     >
-      {{ checking ? 'Checking…' : 'Continue' }}
+      {{ busy ? 'Checking…' : 'Continue' }}
     </button>
     <button
       v-if="access.isConfigured"
       type="button"
-      class="mt-2 w-full cursor-pointer text-center text-sm text-muted hover:text-white"
+      class="-mt-3 w-full cursor-pointer text-center text-sm text-muted hover:text-white"
       @click="disconnect"
     >
       Disconnect
     </button>
-  </form>
+  </Form>
 </template>

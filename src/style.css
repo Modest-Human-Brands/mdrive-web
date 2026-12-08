@@ -4,7 +4,7 @@
 
 /* Design tokens from Figma "Atoms" (dark) */
 @theme {
-  --font-sans: 'Geist', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-sans: 'Geist Variable', 'Geist', ui-sans-serif, system-ui, sans-serif;
 
   --color-canvas: #0c0912;
   --color-raised: #14121a;

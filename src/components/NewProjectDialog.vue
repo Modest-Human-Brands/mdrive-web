@@ -1,28 +1,25 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
-import { todayIso, validateNewProject } from '@/domain/project'
+import { Form, useForm } from 'notform'
+import { computed, watch } from 'vue'
+import { newProjectSchema, todayIso } from '@/domain/project'
 import IconX from '~icons/lucide/x'
 
 const props = defineProps<{ open: boolean; busy: boolean; error: string | null }>()
 const emit = defineEmits<{ close: []; create: [name: string, date: string] }>()
 
-const name = ref('')
-const date = ref(todayIso())
-const problem = ref<string | null>(null)
+const form = useForm({ schema: newProjectSchema, initialValues: { name: '', date: todayIso() } })
+const problem = computed(() => form.errors[0]?.message ?? null)
 
 watch(
   () => props.open,
   (open) => {
-    if (!open) return
-    name.value = ''
-    date.value = todayIso()
-    problem.value = null
+    if (open) form.reset({ name: '', date: todayIso() })
   },
 )
 
-function submit() {
-  problem.value = validateNewProject(name.value, date.value)
-  if (!problem.value) emit('create', name.value.trim(), date.value)
+async function submit() {
+  const checked = await form.validate()
+  if (!checked.issues) emit('create', checked.value.name, checked.value.date)
 }
 
 function close() {
@@ -40,7 +37,8 @@ function close() {
       aria-labelledby="new-project-title"
       @keydown.esc="close"
     >
-      <form
+      <Form
+        :form="form"
         class="w-full max-w-md space-y-5 rounded-2xl border border-border-strong bg-raised p-6 shadow-2xl"
         @submit.prevent="submit"
       >
@@ -60,7 +58,7 @@ function close() {
         <label class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-white/10 py-2">
           <span class="w-28 text-sm text-muted">Name</span>
           <input
-            v-model="name"
+            v-model="form.values.name"
             type="text"
             maxlength="120"
             autocomplete="off"
@@ -72,7 +70,7 @@ function close() {
         <label class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-white/10 py-2">
           <span class="w-28 text-sm text-muted">Date</span>
           <input
-            v-model="date"
+            v-model="form.values.date"
             type="date"
             class="min-w-44 flex-1 bg-transparent text-sm outline-none scheme-dark"
           />
@@ -99,7 +97,7 @@ function close() {
             {{ busy ? 'Creating…' : 'Create project' }}
           </button>
         </div>
-      </form>
+      </Form>
     </div>
   </Teleport>
 </template>

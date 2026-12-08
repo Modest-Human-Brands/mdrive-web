@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { mount } from '@vue/test-utils'
-import { nextTick } from 'vue'
+import { flushPromises, mount } from '@vue/test-utils'
 import NewProjectDialog from '../NewProjectDialog.vue'
 
 const mountDialog = (props = {}) =>
@@ -17,7 +16,7 @@ describe('NewProjectDialog', () => {
   it('asks for a name before creating', async () => {
     const wrapper = mountDialog()
     form().dispatchEvent(new Event('submit', { cancelable: true }))
-    await nextTick()
+    await flushPromises()
     expect(document.body.textContent).toContain('Give the project a name.')
     expect(wrapper.emitted('create')).toBeUndefined()
     wrapper.unmount()
@@ -28,7 +27,7 @@ describe('NewProjectDialog', () => {
     field('input[type="text"]', '  Spring shoot ')
     field('input[type="date"]', '2026-03-02')
     form().dispatchEvent(new Event('submit', { cancelable: true }))
-    await nextTick()
+    await flushPromises()
     expect(wrapper.emitted('create')).toEqual([['Spring shoot', '2026-03-02']])
     wrapper.unmount()
   })

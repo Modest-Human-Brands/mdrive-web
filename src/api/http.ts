@@ -1,3 +1,4 @@
+import { FetchError, ofetch } from 'ofetch'
 import { config } from '@/config'
 import { useAccessStore } from '@/stores/access'
 
@@ -23,29 +24,34 @@ export interface RequestOptions {
   signal?: AbortSignal
 }
 
-export function apiUrl(path: string, query?: Query): string {
-  const params = new URLSearchParams()
-  for (const [key, value] of Object.entries(query ?? {})) {
-    if (value !== undefined && value !== '') params.set(key, String(value))
-  }
-  const qs = params.toString()
-  return `${config.apiBaseUrl}/api${path}${qs ? `?${qs}` : ''}`
+/**
+ * The app's one HTTP client. ofetch serialises JSON bodies, builds the query string and throws
+ * FetchError on a non-2xx status (mapped to ApiError in `request`). Bodies are read as JSON
+ * whatever the content type says, as the API always answers JSON. Its default retry stays: one
+ * retry for GET/HEAD only, never for writes.
+ */
+export const http = ofetch.create({
+  timeout: 60_000,
+  onRequestError({ error }) {
+    // Callers tell a cancelled request apart by its DOMException, so let it through unwrapped.
+    if (error.name === 'AbortError' || error.name === 'TimeoutError') throw error
+  },
+})
+
+/** Empty filters are left out of the query string. */
+function cleanQuery(query?: Query): Query | undefined {
+  if (!query) return undefined
+  return Object.fromEntries(Object.entries(query).filter(([, value]) => value !== ''))
 }
 
-async function serverReason(response: Response): Promise<string> {
-  try {
-    const data = (await response.json()) as Partial<
-      Record<'statusMessage' | 'statusText' | 'message', string>
-    >
-    return data.statusMessage || data.statusText || data.message || ''
-  } catch {
-    return '' // body was not JSON
-  }
+function serverReason(data: unknown): string {
+  if (!data || typeof data !== 'object') return '' // body was not JSON
+  const body = data as Partial<Record<'statusMessage' | 'statusText' | 'message', string>>
+  return body.statusMessage || body.statusText || body.message || ''
 }
 
-async function toApiError(response: Response): Promise<ApiError> {
-  const { status } = response
-  const reason = await serverReason(response)
+function toApiError(status: number, statusText: string, data: unknown): ApiError {
+  const reason = serverReason(data)
   // 400 is an access problem only when it is about the identity headers.
   const rejected =
     status === 401 || status === 403 || (status === 400 && /x-(org|user)-id/.test(reason))
@@ -54,30 +60,31 @@ async function toApiError(response: Response): Promise<ApiError> {
     window.dispatchEvent(new CustomEvent(UNAUTHORIZED_EVENT, { detail: message }))
     return new ApiError(status, message)
   }
-  return new ApiError(status, reason || response.statusText || `Request failed (${status})`)
+  return new ApiError(status, reason || statusText || `Request failed (${status})`)
 }
 
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = 'GET', query, body, signal } = options
   const access = useAccessStore()
-  const headers: Record<string, string> = {
-    'x-api-key': access.apiKey,
-    'x-org-id': access.organizationId,
-    'x-user-id': access.userId,
-  }
-  const init: RequestInit = { method, signal, headers }
-  if (body !== undefined) {
-    init.body = JSON.stringify(body)
-    headers['Content-Type'] = 'application/json'
-  }
-
-  let response: Response
   try {
-    response = await fetch(apiUrl(path, query), init)
+    return await http<T>(path, {
+      baseURL: `${config.apiBaseUrl}/api`,
+      method,
+      query: cleanQuery(query),
+      body: body as Record<string, unknown> | undefined,
+      signal,
+      responseType: 'json',
+      headers: {
+        'x-api-key': access.apiKey,
+        'x-org-id': access.organizationId,
+        'x-user-id': access.userId,
+      },
+    })
   } catch (error) {
-    if (error instanceof DOMException && error.name === 'AbortError') throw error
-    throw new ApiError(0, 'Cannot reach the server. Check your connection and try again.')
+    if (!(error instanceof FetchError)) throw error
+    if (!error.response) {
+      throw new ApiError(0, 'Cannot reach the server. Check your connection and try again.')
+    }
+    throw toApiError(error.response.status, error.response.statusText, error.data)
   }
-  if (!response.ok) throw await toApiError(response)
-  return (await response.json()) as T
 }

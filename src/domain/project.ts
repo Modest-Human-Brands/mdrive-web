@@ -1,3 +1,4 @@
+import { z } from 'zod'
 import { config } from '@/config'
 import type { ProjectSummary } from '@/api/projects'
 
@@ -72,3 +73,12 @@ export function validateNewProject(name: string, date: string): string | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return 'Pick a date.'
   return null
 }
+
+/** The new project form, checked by {@link validateNewProject}; the name comes out trimmed. */
+export const newProjectSchema = z
+  .object({ name: z.string(), date: z.string() })
+  .superRefine(({ name, date }, ctx) => {
+    const message = validateNewProject(name, date)
+    if (message) ctx.addIssue({ code: 'custom', message })
+  })
+  .transform(({ name, date }) => ({ name: name.trim(), date }))

@@ -1,5 +1,5 @@
 import { computed, ref, watch, type Ref } from 'vue'
-import { ApiError } from '@/api/http'
+import { ApiError, http } from '@/api/http'
 import { mediaApi, type ReviewDecision } from '@/api/media'
 import { projectsApi, type MediaItem, type ProjectDetail } from '@/api/projects'
 import {
@@ -144,9 +144,7 @@ export function useProjectMedia(projectId: Ref<string>) {
     const url = item && exportUrl(item.url, key)
     if (!item || !url) return
     try {
-      const res = await fetch(url)
-      if (!res.ok) throw new Error(String(res.status))
-      const href = URL.createObjectURL(await res.blob())
+      const href = URL.createObjectURL(await http(url, { responseType: 'blob' }))
       startDownload(href, exportFilename(item.filename, key))
       setTimeout(() => URL.revokeObjectURL(href), 10_000)
     } catch {

@@ -87,7 +87,7 @@ describe('useProjectMedia actions', () => {
       .spyOn(globalThis, 'fetch')
       .mockResolvedValue(new Response('img', { status: 200 }))
     await m.exportAs('m1', 'webp')
-    expect(fetched).toHaveBeenCalledWith('https://x/media/image/f_webp/m1')
+    expect(fetched).toHaveBeenCalledWith('https://x/media/image/f_webp/m1', expect.anything())
     expect(click).toHaveBeenCalledTimes(1)
     expect(m.actionError.value).toBeNull()
 
