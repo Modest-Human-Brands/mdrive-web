@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BrandMark from '@/components/ui/BrandMark.vue'
 import { useRouter } from 'vue-router'
 import { WIZARD_STEPS } from '@/domain/migration'
 
@@ -11,14 +12,7 @@ const router = useRouter()
   <div class="min-h-screen lg:grid lg:grid-cols-[minmax(0,36rem)_1fr] lg:gap-x-24 lg:px-11">
     <div class="flex min-h-screen flex-col px-4 py-9 lg:px-0">
       <header class="flex items-center justify-between">
-        <span class="flex items-center gap-2 font-medium">
-          <span
-            class="grid size-6 place-items-center rounded bg-white text-xs font-bold text-black"
-          >
-            M
-          </span>
-          MDrive
-        </span>
+        <BrandMark />
         <button
           v-if="step > 0"
           type="button"

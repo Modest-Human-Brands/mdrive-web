@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { ApiError } from '@/api/http'
 import { projectsApi } from '@/api/projects'
 import NewProjectDialog from '@/components/NewProjectDialog.vue'
@@ -13,6 +13,7 @@ import { STATUS_FILTERS, formatProjectsLine } from '@/domain/project'
 const { projects, totals, loading, error, status, search, load } = useProjects()
 
 const access = useAccessStore()
+const route = useRoute()
 const router = useRouter()
 const newOpen = ref(false)
 const creating = ref(false)
@@ -31,6 +32,20 @@ async function createProject(name: string, date: string) {
     creating.value = false
   }
 }
+
+/** The header's "New collection" links here with `?new=1`; open the dialog and drop the flag. */
+watch(
+  () => route.query.new,
+  (flag) => {
+    if (!flag) return
+    if (access.isTeam) {
+      createError.value = null
+      newOpen.value = true
+    }
+    void router.replace({ query: { ...route.query, new: undefined } })
+  },
+  { immediate: true },
+)
 
 onMounted(load)
 </script>
@@ -61,14 +76,6 @@ onMounted(load)
               {{ filter }}
             </button>
           </div>
-          <button
-            v-if="access.isTeam"
-            type="button"
-            class="cursor-pointer rounded-lg bg-white px-4 py-2 text-sm font-medium text-canvas"
-            @click="((createError = null), (newOpen = true))"
-          >
-            New project
-          </button>
         </div>
       </div>
 

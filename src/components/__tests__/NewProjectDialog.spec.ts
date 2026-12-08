@@ -13,6 +13,15 @@ const field = (selector: string, value: string) => {
 }
 
 describe('NewProjectDialog', () => {
+  it('is titled New collection', () => {
+    const wrapper = mountDialog()
+    expect(document.getElementById('new-project-title')?.textContent).toBe('New collection')
+    expect(document.querySelector('button[type="submit"]')?.textContent?.trim()).toBe(
+      'Create collection',
+    )
+    wrapper.unmount()
+  })
+
   it('asks for a name before creating', async () => {
     const wrapper = mountDialog()
     form().dispatchEvent(new Event('submit', { cancelable: true }))

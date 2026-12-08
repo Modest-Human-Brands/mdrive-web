@@ -50,11 +50,26 @@ function serverReason(data: unknown): string {
   return body.statusMessage || body.statusText || body.message || ''
 }
 
+/** Error codes of the identity headers that mean the saved details are wrong, not the request. */
+const ACCESS_CODES = new Set([
+  'required',
+  'invalid_format',
+  'organization_not_found',
+  'not_a_member',
+])
+const ACCESS_FIELDS = new Set(['x-api-key', 'x-org-id', 'x-user-id'])
+
+/** True when the API rejected who is calling (sign out), not what was asked (e.g. a team-only action). */
+export function isAccessRejected(status: number, data: unknown): boolean {
+  if (status === 401) return true
+  const error = (data as { data?: { errors?: { field?: string; code?: string }[] } } | null)?.data
+    ?.errors?.[0]
+  return !!error && ACCESS_FIELDS.has(error.field ?? '') && ACCESS_CODES.has(error.code ?? '')
+}
+
 function toApiError(status: number, statusText: string, data: unknown): ApiError {
   const reason = serverReason(data)
-  // 400 is an access problem only when it is about the identity headers.
-  const rejected =
-    status === 401 || status === 403 || (status === 400 && /x-(org|user)-id/.test(reason))
+  const rejected = isAccessRejected(status, data)
   if (rejected) {
     const message = reason || 'The server rejected your access details.'
     window.dispatchEvent(new CustomEvent(UNAUTHORIZED_EVENT, { detail: message }))

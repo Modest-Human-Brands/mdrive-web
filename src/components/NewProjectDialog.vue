@@ -43,7 +43,7 @@ function close() {
         @submit.prevent="submit"
       >
         <div class="relative space-y-1 text-center">
-          <h2 id="new-project-title" class="text-xl font-medium">New project</h2>
+          <h2 id="new-project-title" class="text-xl font-medium">New collection</h2>
           <p class="text-sm text-muted">It starts at Plan. Add media once it exists.</p>
           <button
             type="button"
@@ -94,7 +94,7 @@ function close() {
             :disabled="busy"
             class="cursor-pointer rounded-lg bg-white px-6 py-2 text-sm font-medium text-canvas disabled:cursor-not-allowed disabled:opacity-40"
           >
-            {{ busy ? 'Creating…' : 'Create project' }}
+            {{ busy ? 'Creating…' : 'Create collection' }}
           </button>
         </div>
       </Form>

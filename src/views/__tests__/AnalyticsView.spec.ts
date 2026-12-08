@@ -10,7 +10,11 @@ vi.mock('@/api/access', () => ({ accessApi: { whoAmI } }))
 
 async function open(role: 'team' | 'client') {
   setActivePinia(createPinia())
-  whoAmI.mockResolvedValue({ role, user: { name: 'Ravi' } })
+  whoAmI.mockResolvedValue({
+    role,
+    organization: { id: 'org', slug: 'acme' },
+    member: { id: 'member', userId: null, name: 'Ravi', role: null },
+  })
   const access = useAccessStore()
   access.save({ organizationId: 'o', userId: 'u'.repeat(32), apiKey: 'k' })
   const router = createRouter({

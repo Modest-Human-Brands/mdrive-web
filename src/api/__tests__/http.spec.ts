@@ -27,21 +27,26 @@ describe('request', () => {
     })
   })
 
-  it('signals unauthorized on 401 and 403', async () => {
-    vi.stubGlobal('fetch', async () => new Response('{}', { status: 403, statusText: 'Forbidden' }))
+  const rejection = (status: number, field: string, code: string, message = 'Rejected') =>
+    new Response(JSON.stringify({ message, data: { errors: [{ field, message, code }] } }), {
+      status,
+    })
+
+  it('signals unauthorized on 401', async () => {
+    vi.stubGlobal(
+      'fetch',
+      async () => new Response('{}', { status: 401, statusText: 'Unauthorized' }),
+    )
     const listener = vi.fn<() => void>()
     window.addEventListener(UNAUTHORIZED_EVENT, listener)
-    await expect(request('/projects')).rejects.toMatchObject({ status: 403 })
+    await expect(request('/projects')).rejects.toMatchObject({ status: 401 })
     window.removeEventListener(UNAUTHORIZED_EVENT, listener)
     expect(listener).toHaveBeenCalledTimes(1)
   })
 
   it('keeps the server reason when access is rejected', async () => {
-    const reason = 'Unknown organization'
-    vi.stubGlobal(
-      'fetch',
-      async () => new Response(JSON.stringify({ statusText: reason }), { status: 403 }),
-    )
+    const reason = 'This member is not a verified or active member of the organization.'
+    vi.stubGlobal('fetch', async () => rejection(403, 'x-user-id', 'not_a_member', reason))
     const details: string[] = []
     const listener = (event: Event) => details.push((event as CustomEvent<string>).detail)
     window.addEventListener(UNAUTHORIZED_EVENT, listener)
@@ -50,15 +55,22 @@ describe('request', () => {
     expect(details).toEqual([reason])
   })
 
-  it('treats a 400 as rejected access only for the identity headers', async () => {
+  it('signs out only when the identity headers are rejected, not the action', async () => {
     const listener = vi.fn<() => void>()
     window.addEventListener(UNAUTHORIZED_EVENT, listener)
-    for (const message of ['x-user-id must be a Notion page id', 'Invalid body']) {
-      vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ message }), { status: 400 }))
-      await expect(request('/projects')).rejects.toMatchObject({ message })
+    const answers = [
+      rejection(400, 'x-user-id', 'invalid_format'),
+      rejection(404, 'x-org-id', 'organization_not_found'),
+      rejection(403, 'x-user-id', 'team_only'),
+      rejection(400, 'name', 'required'),
+      new Response(JSON.stringify({ message: 'Invalid body' }), { status: 400 }),
+    ]
+    for (const answer of answers) {
+      vi.stubGlobal('fetch', async () => answer)
+      await expect(request('/projects')).rejects.toBeInstanceOf(ApiError)
     }
     window.removeEventListener(UNAUTHORIZED_EVENT, listener)
-    expect(listener).toHaveBeenCalledTimes(1)
+    expect(listener).toHaveBeenCalledTimes(2)
   })
 
   it('maps network failures to an ApiError', async () => {

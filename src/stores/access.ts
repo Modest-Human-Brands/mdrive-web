@@ -4,6 +4,8 @@ import { accessApi, type Profile } from '@/api/access'
 import { ApiError } from '@/api/http'
 
 const STORAGE_KEY = 'mdrive:access'
+/** The organizations this browser has connected to, for the top bar's switcher. */
+export const ORGANIZATIONS_KEY = 'mdrive:organizations'
 
 export interface Access {
   organizationId: string

@@ -1,8 +1,15 @@
 <script setup lang="ts">
 import { Form, useForm } from 'notform'
 import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { accessFormSchema } from '@/domain/access'
-import { useAccessStore } from '@/stores/access'
+import {
+  fromProfile,
+  listOrganizations,
+  organizationKey,
+  rememberOrganization,
+} from '@/domain/organizations'
+import { ORGANIZATIONS_KEY, useAccessStore } from '@/stores/access'
 import IconHash from '~icons/lucide/hash'
 import IconKey from '~icons/lucide/key-round'
 import IconUser from '~icons/lucide/user'
@@ -10,12 +17,20 @@ import IconUser from '~icons/lucide/user'
 const emit = defineEmits<{ saved: [] }>()
 
 const access = useAccessStore()
+const route = useRoute()
+const router = useRouter()
+
+/** "Add organization" opens this form empty, keeping only the API key, and offers a way back. */
+const adding = route.query.add === '1'
+const previous = listOrganizations(ORGANIZATIONS_KEY).find(
+  (entry) => organizationKey(entry) === route.query.from,
+)
 
 const form = useForm({
   schema: accessFormSchema,
   initialValues: {
-    organizationId: access.organizationId,
-    userId: access.userId,
+    organizationId: adding ? '' : access.organizationId,
+    userId: adding ? '' : access.userId,
     apiKey: access.apiKey,
   },
 })
@@ -25,14 +40,14 @@ const fields = [
     key: 'organizationId',
     label: 'Organization ID',
     icon: IconHash,
-    placeholder: 'modest-human-brands',
+    placeholder: 'Your organization ID',
     autocomplete: 'organization',
   },
   {
     key: 'userId',
-    label: 'User ID',
+    label: 'Member ID',
     icon: IconUser,
-    placeholder: 'Your user id',
+    placeholder: 'Your member ID',
     autocomplete: 'username',
   },
   {
@@ -74,7 +89,15 @@ async function submit() {
   busy.value = true
   failure.value = (await access.loadProfile()) ?? ''
   busy.value = false
+  if (access.profile)
+    rememberOrganization(ORGANIZATIONS_KEY, fromProfile({ ...form.values }, access.profile))
   if (!serverError.value) emit('saved')
+}
+
+/** Back to the organization that was in use before "Add organization". */
+function cancel() {
+  if (previous) access.save(previous)
+  window.location.assign(router.resolve({ name: 'projects' }).href)
 }
 
 function disconnect() {
@@ -119,7 +142,15 @@ function disconnect() {
       {{ busy ? 'Checking…' : 'Continue' }}
     </button>
     <button
-      v-if="access.isConfigured"
+      v-if="adding && previous"
+      type="button"
+      class="-mt-3 w-full cursor-pointer text-center text-sm text-muted hover:text-white"
+      @click="cancel"
+    >
+      Cancel
+    </button>
+    <button
+      v-else-if="access.isConfigured"
       type="button"
       class="-mt-3 w-full cursor-pointer text-center text-sm text-muted hover:text-white"
       @click="disconnect"

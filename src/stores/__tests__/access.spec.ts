@@ -30,14 +30,13 @@ describe('access store', () => {
 
   it('loads who the API says is signed in', async () => {
     whoAmI.mockResolvedValueOnce({
-      organization: { id: 'org' },
-      user: { id: 'u', name: 'Sarah Connor' },
+      organization: { id: 'org', slug: 'org' },
+      member: { id: 'u', userId: null, name: 'Sarah Connor', role: 'Editor' },
       role: 'team',
-      memberRole: 'Editor',
     })
     const access = useAccessStore()
     expect(await access.loadProfile()).toBeNull()
-    expect(access.profile?.user.name).toBe('Sarah Connor')
+    expect(access.profile?.member.name).toBe('Sarah Connor')
     expect(access.isTeam).toBe(true)
     access.clear()
     expect(access.profile).toBeNull()
