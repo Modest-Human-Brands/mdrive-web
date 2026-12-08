@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.0.11
+
+[compare changes](https://github.com/shba007/mdrive-web/compare/v0.0.10...v0.0.11)
+
+### 🚀 Enhancements
+
+- Update dependencies and improve form handling ([47e4e57](https://github.com/shba007/mdrive-web/commit/47e4e57))
+
+### ❤️ Contributors
+
+- Shirsendu Bairagi ([@shba007](https://github.com/shba007))
+
 ## v0.0.10
 
 [compare changes](https://github.com/shba007/mdrive-web/compare/v0.0.9...v0.0.10)
