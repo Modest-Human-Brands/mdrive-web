@@ -1,0 +1,454 @@
+/*
+ * Controls of <VideoPlayer>: a YouTube-style bar over Video.js 10 parts.
+ * Tune it from outside with these variables on the player or any parent:
+ *   --mdp-accent   progress, volume, markers (default: the app's primary colour)
+ *   --mdp-radius   frame corner radius
+ */
+.mdp {
+  --mdp-accent: var(--color-primary, #7c3aed);
+  --mdp-radius: 0.75rem;
+  --mdp-icon: 1.5rem;
+  --mdp-track: 3px;
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: var(--mdp-aspect, 16 / 9);
+  overflow: hidden;
+  border-radius: var(--mdp-radius);
+  background: #000;
+  color: #fff;
+  font-family: var(--font-sans, system-ui, sans-serif);
+  font-size: 0.8125rem;
+  line-height: 1;
+  user-select: none;
+}
+
+.mdp:fullscreen {
+  aspect-ratio: auto;
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+}
+
+.mdp > video,
+.mdp > dash-video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+}
+
+/* ---- Buffering spinner ---- */
+.mdp-buffering {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.mdp-spinner {
+  display: none;
+  width: 3rem;
+  height: 3rem;
+  border: 3px solid rgb(255 255 255 / 0.3);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: mdp-spin 0.8s linear infinite;
+}
+
+.mdp-buffering[data-visible] .mdp-spinner {
+  display: block;
+}
+
+@keyframes mdp-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---- Controls: fade with activity, click-through except the bar itself ---- */
+.mdp-controls {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.mdp-backdrop {
+  position: absolute;
+  inset: auto 0 0;
+  height: 7rem;
+  background: linear-gradient(to top, rgb(0 0 0 / 0.75), rgb(0 0 0 / 0.35) 55%, transparent);
+  transition: opacity 0.25s;
+}
+
+.mdp-backdrop:not([data-visible]) {
+  opacity: 0;
+}
+
+.mdp-bar {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0 0.75rem 0.25rem;
+  transition: opacity 0.25s;
+}
+
+.mdp-bar:not([data-visible]):not(:has(:focus-visible)) {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.mdp-bar > * {
+  pointer-events: auto;
+}
+
+/* ---- Seek bar ---- */
+.mdp-seek {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 1rem;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.mdp-track {
+  position: relative;
+  flex: 1;
+  height: var(--mdp-track);
+  border-radius: 9999px;
+  background: rgb(255 255 255 / 0.25);
+  transition: height 0.1s;
+}
+
+.mdp-seek:hover .mdp-track,
+.mdp-seek[data-dragging] .mdp-track,
+.mdp-seek:focus-within .mdp-track {
+  height: 5px;
+}
+
+.mdp-buffer,
+.mdp-fill {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  border-radius: inherit;
+}
+
+.mdp-buffer {
+  width: var(--media-slider-buffer);
+  background: rgb(255 255 255 / 0.35);
+}
+
+.mdp-fill {
+  width: var(--media-slider-fill);
+  background: var(--mdp-accent);
+}
+
+.mdp-seek[data-dragging] .mdp-fill {
+  width: var(--media-slider-pointer);
+}
+
+.mdp-thumb {
+  position: absolute;
+  top: 50%;
+  left: var(--media-slider-fill);
+  width: 0.8125rem;
+  height: 0.8125rem;
+  border-radius: 50%;
+  background: var(--mdp-accent);
+  transform: translate(-50%, -50%) scale(0);
+  transition: transform 0.1s;
+}
+
+.mdp-seek:hover .mdp-thumb,
+.mdp-seek[data-dragging] .mdp-thumb,
+.mdp-seek:focus-within .mdp-thumb {
+  transform: translate(-50%, -50%) scale(1);
+}
+
+.mdp-seek[data-dragging] .mdp-thumb {
+  left: var(--media-slider-pointer);
+}
+
+/* Comment markers sit on the track. */
+.mdp-marks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.mdp-marks > div {
+  position: absolute;
+  top: 50%;
+  left: var(--media-slider-marker-start);
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 9999px;
+  background: #fff;
+  box-shadow: 0 0 0 2px var(--mdp-accent);
+  transform: translate(-50%, -50%);
+}
+
+.mdp-marks > div[data-active] {
+  transform: translate(-50%, -50%) scale(1.35);
+}
+
+/* Time under the pointer */
+.mdp-preview {
+  position: absolute;
+  bottom: 1.5rem;
+  left: var(--media-slider-pointer);
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.375rem;
+  background: rgb(20 20 24 / 0.9);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.1s;
+}
+
+.mdp-seek[data-pointing] .mdp-preview {
+  opacity: 1;
+}
+
+/* ---- Button row ---- */
+.mdp-row {
+  display: flex;
+  align-items: center;
+  height: 2.75rem;
+  gap: 0.25rem;
+}
+
+.mdp-spacer {
+  flex: 1;
+}
+
+.mdp-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: inherit;
+  font-size: var(--mdp-icon);
+  cursor: pointer;
+  transition: background-color 0.1s;
+}
+
+.mdp-btn:hover {
+  background: rgb(255 255 255 / 0.15);
+}
+
+.mdp-btn:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -2px;
+}
+
+.mdp-btn[data-hidden],
+.mdp-btn[hidden] {
+  display: none;
+}
+
+.mdp-btn > svg {
+  grid-area: 1 / 1;
+  width: 1em;
+  height: 1em;
+}
+
+/* One icon per state */
+.mdp-btn:not([data-paused]) .mdp-on-paused,
+.mdp-btn[data-paused] .mdp-on-playing,
+.mdp-btn[data-ended] .mdp-on-paused,
+.mdp-btn[data-ended] .mdp-on-playing,
+.mdp-btn:not([data-ended]) .mdp-on-ended,
+.mdp-btn[data-fullscreen] .mdp-on-windowed,
+.mdp-btn:not([data-fullscreen]) .mdp-on-fullscreen,
+.mdp-btn:not([data-volume-level='off']) .mdp-vol-off,
+.mdp-btn:not([data-volume-level='low']) .mdp-vol-low,
+.mdp-btn[data-volume-level='off'] .mdp-vol-high,
+.mdp-btn[data-volume-level='low'] .mdp-vol-high {
+  display: none;
+}
+
+.mdp-btn[data-muted] .mdp-vol-low,
+.mdp-btn[data-muted] .mdp-vol-high {
+  display: none;
+}
+
+.mdp-btn[data-muted] .mdp-vol-off {
+  display: block;
+}
+
+/* ---- Volume: the slider unfolds beside the button ---- */
+.mdp-volume {
+  display: flex;
+  align-items: center;
+}
+
+.mdp-volume-slider {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 0;
+  height: 2.5rem;
+  overflow: hidden;
+  cursor: pointer;
+  opacity: 0;
+  transition:
+    width 0.2s,
+    opacity 0.2s,
+    margin 0.2s;
+}
+
+.mdp-volume:hover .mdp-volume-slider,
+.mdp-volume:focus-within .mdp-volume-slider,
+.mdp-volume-slider[data-dragging] {
+  width: 3.5rem;
+  margin: 0 0.5rem 0 0.25rem;
+  opacity: 1;
+}
+
+.mdp-volume-slider .mdp-track {
+  height: 3px;
+  background: rgb(255 255 255 / 0.3);
+}
+
+.mdp-volume-slider .mdp-fill {
+  background: #fff;
+}
+
+.mdp-volume-slider .mdp-thumb {
+  left: var(--media-slider-fill);
+  width: 0.75rem;
+  height: 0.75rem;
+  background: #fff;
+  transform: translate(-50%, -50%);
+}
+
+/* ---- Time ---- */
+.mdp-time {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0 0.5rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mdp-time-sep {
+  opacity: 0.7;
+}
+
+.mdp-time media-time:last-of-type {
+  opacity: 0.7;
+}
+
+/* ---- Settings menu ---- */
+.mdp-menu {
+  z-index: 5;
+  min-width: 15rem;
+  overflow: hidden;
+  border-radius: 0.75rem;
+  background: rgb(24 24 28 / 0.94);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.45);
+  color: #fff;
+  font-size: 0.8125rem;
+  transition:
+    opacity 0.15s,
+    scale 0.15s;
+  transform-origin: bottom right;
+}
+
+.mdp-menu:not([data-open]),
+.mdp-menu[data-starting-style],
+.mdp-menu[data-ending-style] {
+  opacity: 0;
+  scale: 0.96;
+}
+
+.mdp-menu-content[data-child-open],
+.mdp-menu-content[hidden],
+.mdp-menu-content[data-submenu]:not([data-open]) {
+  display: none;
+}
+
+.mdp-menu-content {
+  display: flex;
+  flex-direction: column;
+  padding: 0.5rem 0;
+}
+
+.mdp-menu-item,
+.mdp-menu media-menu-radio-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.625rem 1rem;
+  cursor: pointer;
+  outline: none;
+}
+
+.mdp-menu-item[data-highlighted],
+.mdp-menu media-menu-radio-item[data-highlighted] {
+  background: rgb(255 255 255 / 0.12);
+}
+
+.mdp-menu-item > svg {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+}
+
+.mdp-menu-grow {
+  flex: 1;
+}
+
+.mdp-hint {
+  opacity: 0.7;
+}
+
+.mdp-menu-back {
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid rgb(255 255 255 / 0.12);
+  font-weight: 500;
+}
+
+.mdp-menu media-menu-radio-item[aria-checked='true'] {
+  font-weight: 600;
+}
+
+.mdp-menu media-menu-radio-item::before {
+  content: '';
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+  background: var(--mdp-accent);
+  clip-path: polygon(14% 52%, 0 66%, 36% 100%, 100% 22%, 86% 8%, 36% 70%);
+  scale: 0.7;
+  visibility: hidden;
+}
+
+.mdp-menu media-menu-radio-item[aria-checked='true']::before {
+  visibility: visible;
+}
+
+.mdp-radios {
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---- Fullscreen: keep the cursor out of the way when idle ---- */
+.mdp:fullscreen:has(.mdp-bar:not([data-visible])) {
+  cursor: none;
+}

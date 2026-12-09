@@ -107,7 +107,7 @@ export default defineConfig({
       template: {
         compilerOptions: {
           isCustomElement: (tag) =>
-            tag === 'video-player' || tag === 'video-skin' || tag === 'dash-video',
+            tag === 'video-player' || tag === 'dash-video' || tag.startsWith('media-'),
         },
       },
     }),

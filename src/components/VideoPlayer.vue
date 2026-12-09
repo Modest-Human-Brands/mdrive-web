@@ -1,10 +1,53 @@
 <script setup lang="ts">
 import '@videojs/html/video/player'
-import '@videojs/html/video/skin'
-import '@videojs/html/ui/time-slider-markers'
 import '@videojs/html/media/dash-video'
+import '@videojs/html/ui/container'
+import '@videojs/html/ui/controls'
+import '@videojs/html/ui/controls-backdrop'
+import '@videojs/html/ui/controls-content'
+import '@videojs/html/ui/controls-group'
+import '@videojs/html/ui/play-button'
+import '@videojs/html/ui/mute-button'
+import '@videojs/html/ui/volume-slider'
+import '@videojs/html/ui/time-slider'
+import '@videojs/html/ui/time-slider-markers'
+import '@videojs/html/ui/slider-track'
+import '@videojs/html/ui/slider-buffer'
+import '@videojs/html/ui/slider-fill'
+import '@videojs/html/ui/slider-thumb'
+import '@videojs/html/ui/slider-preview'
+import '@videojs/html/ui/slider-value'
+import '@videojs/html/ui/time'
+import '@videojs/html/ui/fullscreen-button'
+import '@videojs/html/ui/pip-button'
+import '@videojs/html/ui/buffering-indicator'
+import '@videojs/html/ui/gesture'
+import '@videojs/html/ui/hotkey'
+import '@videojs/html/ui/status-announcer'
+import '@videojs/html/ui/menu'
+import '@videojs/html/ui/menu-content'
+import '@videojs/html/ui/menu-item'
+import '@videojs/html/ui/menu-radio-group'
+import '@videojs/html/ui/menu-radio-item'
+import '@videojs/html/ui/menu-item-indicator'
+import '@videojs/html/ui/playback-rate-radio-group'
+import '@videojs/html/ui/quality-radio-group'
 import { defineTextTrack } from '@videojs/html'
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import IconPlay from '~icons/lucide/play'
+import IconPause from '~icons/lucide/pause'
+import IconReplay from '~icons/lucide/rotate-ccw'
+import IconVolumeHigh from '~icons/lucide/volume-2'
+import IconVolumeLow from '~icons/lucide/volume-1'
+import IconVolumeOff from '~icons/lucide/volume-x'
+import IconSettings from '~icons/lucide/settings'
+import IconPip from '~icons/lucide/picture-in-picture-2'
+import IconEnter from '~icons/lucide/maximize'
+import IconExit from '~icons/lucide/minimize'
+import IconChevronRight from '~icons/lucide/chevron-right'
+import IconChevronLeft from '~icons/lucide/chevron-left'
+import IconGauge from '~icons/lucide/gauge'
+import IconSparkles from '~icons/lucide/sparkles'
 
 /** A moment on the player's own seek bar (a comment), in seconds. */
 export interface PlayerMark {
@@ -14,9 +57,16 @@ export interface PlayerMark {
 }
 
 /**
- * Video.js 10 with its default skin, in the app's colours. The slot takes the <video> or the <dash-video>.
- * `marks` are drawn on the skin's own seek bar through Video.js's time-slider markers (cues of an app-added track);
- * a press on the bar close to a mark is reported as `mark`, besides the normal seek.
+ * The app's video player: Video.js 10 state and behaviour under our own controls (a YouTube-style bar:
+ * thin seek bar on top, play / volume / time on the left, settings / picture-in-picture / fullscreen on the right).
+ * It is self-contained and reusable: put a `<video>` or `<dash-video>` in the default slot and it works.
+ *
+ * - `aspect`: width / height of the frame before fullscreen (default 16:9).
+ * - `marks`: moments drawn on the seek bar through Video.js's time-slider markers (cues of an app-added track);
+ *   a press on the bar close to a mark is reported as `mark`, besides the normal seek.
+ *
+ * Keys: space/k play, m mute, f fullscreen, arrows seek 5 s, double-click the sides to seek 10 s.
+ * Colours and sizes come from CSS variables, see `video-player.css`.
  */
 const props = withDefaults(defineProps<{ aspect?: number; marks?: PlayerMark[] }>(), {
   aspect: 16 / 9,
@@ -33,7 +83,11 @@ interface PlayerStore {
   state?: { duration?: number }
 }
 const player = ref<HTMLElement & { store?: PlayerStore }>()
-const skin = ref<HTMLElement>()
+const sliderEl = ref<HTMLElement>()
+const uid = useId()
+const settingsId = `mdp-settings-${uid}`
+const speedId = `mdp-speed-${uid}`
+const qualityId = `mdp-quality-${uid}`
 
 const track = defineTextTrack<{ id: string }>({ kind: 'metadata', label: 'comments' })
 let handle: { remove: () => void } | undefined
@@ -49,41 +103,7 @@ function syncCues() {
     : undefined
 }
 
-const MARK_CSS = `
-  media-time-slider-markers { position: absolute; inset: 0; pointer-events: none; }
-  media-time-slider-markers > .mdrive-mark {
-    position: absolute; top: 50%; left: var(--media-slider-marker-start);
-    width: 0.625rem; height: 0.625rem; border-radius: 9999px; transform: translate(-50%, -50%);
-    background: var(--color-primary, #7c3aed); box-shadow: 0 0 0 2px rgb(0 0 0 / 0.55);
-  }
-  media-time-slider-markers > .mdrive-mark[data-active] { transform: translate(-50%, -50%) scale(1.35); }
-`
-
-let observer: MutationObserver | undefined
 let slider: HTMLElement | undefined
-
-/** Puts the markers into the skin's time slider (the skin renders them in its shadow root, a moment after it is defined). */
-function install() {
-  const root = skin.value?.shadowRoot
-  const found = root?.querySelector<HTMLElement>('media-time-slider')
-  if (!root || !found || found === slider) return !!slider
-  slider = found
-
-  const style = document.createElement('style')
-  style.textContent = MARK_CSS
-  root.append(style)
-
-  const markers = document.createElement('media-time-slider-markers')
-  markers.setAttribute('kind', 'metadata')
-  markers.setAttribute('label', 'comments')
-  const dot = document.createElement('template')
-  dot.innerHTML = '<div class="mdrive-mark"></div>'
-  markers.append(dot)
-  found.querySelector('media-slider-thumb')?.before(markers)
-
-  found.addEventListener('pointerup', onSliderPress, true)
-  return true
-}
 
 /** The mark under a press on the seek bar, if any: the seek still happens, the viewer also opens the comment. */
 function onSliderPress(e: PointerEvent) {
@@ -97,21 +117,15 @@ function onSliderPress(e: PointerEvent) {
 }
 
 onMounted(async () => {
-  await customElements.whenDefined('video-skin')
-  if (!install()) {
-    observer = new MutationObserver(() => {
-      if (install()) observer?.disconnect()
-    })
-    if (skin.value?.shadowRoot)
-      observer.observe(skin.value.shadowRoot, { childList: true, subtree: true })
-  }
+  await customElements.whenDefined('media-time-slider')
+  slider = sliderEl.value
+  slider?.addEventListener('pointerup', onSliderPress, true)
   syncCues()
 })
 
 watch(() => props.marks, syncCues, { deep: true })
 
 onBeforeUnmount(() => {
-  observer?.disconnect()
   slider?.removeEventListener('pointerup', onSliderPress, true)
   handle?.remove()
 })
@@ -119,27 +133,110 @@ onBeforeUnmount(() => {
 
 <template>
   <video-player ref="player">
-    <video-skin ref="skin" class="mdrive-player" :style="{ '--player-aspect': aspect }">
+    <media-container class="mdp" :style="{ '--mdp-aspect': aspect }">
       <slot />
-    </video-skin>
+
+      <media-buffering-indicator class="mdp-buffering"
+        ><span class="mdp-spinner"
+      /></media-buffering-indicator>
+
+      <media-controls class="mdp-controls">
+        <media-controls-backdrop class="mdp-backdrop" />
+        <media-controls-content class="mdp-bar">
+          <media-time-slider ref="sliderEl" class="mdp-seek" aria-label="Seek">
+            <media-slider-track class="mdp-track">
+              <media-slider-buffer class="mdp-buffer" />
+              <media-slider-fill class="mdp-fill" />
+            </media-slider-track>
+            <media-time-slider-markers kind="metadata" label="comments" class="mdp-marks" />
+            <media-slider-thumb class="mdp-thumb" />
+            <media-slider-preview class="mdp-preview">
+              <media-slider-value type="pointer" />
+            </media-slider-preview>
+          </media-time-slider>
+
+          <media-controls-group class="mdp-row" aria-label="Playback controls">
+            <media-play-button class="mdp-btn" aria-label="Play or pause">
+              <IconPlay class="mdp-on-paused" />
+              <IconPause class="mdp-on-playing" />
+              <IconReplay class="mdp-on-ended" />
+            </media-play-button>
+
+            <div class="mdp-volume">
+              <media-mute-button class="mdp-btn" aria-label="Mute or unmute">
+                <IconVolumeOff class="mdp-vol-off" />
+                <IconVolumeLow class="mdp-vol-low" />
+                <IconVolumeHigh class="mdp-vol-high" />
+              </media-mute-button>
+              <media-volume-slider class="mdp-volume-slider" aria-label="Volume">
+                <media-slider-track class="mdp-track">
+                  <media-slider-fill class="mdp-fill" />
+                </media-slider-track>
+                <media-slider-thumb class="mdp-thumb" />
+              </media-volume-slider>
+            </div>
+
+            <span class="mdp-time">
+              <media-time type="current" /> <span class="mdp-time-sep">/</span>
+              <media-time type="duration" />
+            </span>
+
+            <span class="mdp-spacer" />
+
+            <button type="button" class="mdp-btn" :commandfor="settingsId" aria-label="Settings">
+              <IconSettings />
+            </button>
+            <media-pip-button class="mdp-btn" aria-label="Picture in picture">
+              <IconPip />
+            </media-pip-button>
+            <media-fullscreen-button class="mdp-btn" aria-label="Fullscreen">
+              <IconEnter class="mdp-on-windowed" />
+              <IconExit class="mdp-on-fullscreen" />
+            </media-fullscreen-button>
+          </media-controls-group>
+        </media-controls-content>
+      </media-controls>
+
+      <media-menu :id="settingsId" class="mdp-menu" side="top" align="end">
+        <media-menu-content class="mdp-menu-content">
+          <media-menu-item class="mdp-menu-item" :commandfor="speedId">
+            <IconGauge /> <span class="mdp-menu-grow">Playback speed</span>
+            <span data-part="hint" class="mdp-hint" /> <IconChevronRight />
+          </media-menu-item>
+          <media-menu-item class="mdp-menu-item" :commandfor="qualityId">
+            <IconSparkles /> <span class="mdp-menu-grow">Quality</span>
+            <span data-part="hint" class="mdp-hint" /> <IconChevronRight />
+          </media-menu-item>
+        </media-menu-content>
+
+        <media-menu-content :id="speedId" class="mdp-menu-content">
+          <media-menu-item class="mdp-menu-item mdp-menu-back">
+            <IconChevronLeft /> Playback speed
+          </media-menu-item>
+          <media-playback-rate-radio-group class="mdp-radios" />
+        </media-menu-content>
+
+        <media-menu-content :id="qualityId" class="mdp-menu-content">
+          <media-menu-item class="mdp-menu-item mdp-menu-back">
+            <IconChevronLeft /> Quality
+          </media-menu-item>
+          <media-quality-radio-group class="mdp-radios" />
+        </media-menu-content>
+      </media-menu>
+
+      <media-gesture type="tap" action="togglePaused" pointer="mouse" region="center" />
+      <media-gesture type="doubletap" action="seekStep" value="-10" region="left" />
+      <media-gesture type="doubletap" action="toggleFullscreen" region="center" />
+      <media-gesture type="doubletap" action="seekStep" value="10" region="right" />
+      <media-hotkey keys="Space" action="togglePaused" />
+      <media-hotkey keys="k" action="togglePaused" />
+      <media-hotkey keys="m" action="toggleMuted" />
+      <media-hotkey keys="f" action="toggleFullscreen" />
+      <media-hotkey keys="ArrowLeft" action="seekStep" value="-5" />
+      <media-hotkey keys="ArrowRight" action="seekStep" value="5" />
+      <media-status-announcer />
+    </media-container>
   </video-player>
 </template>
 
-<style>
-video-skin.mdrive-player {
-  --media-accent-color: var(--color-primary);
-  --media-accent-text-color: #fff;
-  --media-font-family: var(--font-sans);
-  --media-border-radius: 0.75rem;
-  --media-border-color: transparent;
-  --media-object-fit: contain;
-  --media-controls-before-start: visible;
-  display: block;
-  width: 100%;
-  aspect-ratio: var(--player-aspect);
-}
-
-video-skin:not(:defined) {
-  visibility: hidden;
-}
-</style>
+<style src="./video-player.css"></style>
