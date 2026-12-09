@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.0.14
+
+[compare changes](https://github.com/shba007/mdrive-web/compare/v0.0.13...v0.0.14)
+
+### 🚀 Enhancements
+
+- Update icons and images for branding, adjust Docker configurations, and refine documentation ([02ed700](https://github.com/shba007/mdrive-web/commit/02ed700))
+
+### ❤️ Contributors
+
+- Shirsendu Bairagi ([@shba007](https://github.com/shba007))
+
 ## v0.0.13
 
 [compare changes](https://github.com/shba007/mdrive-web/compare/v0.0.12...v0.0.13)
