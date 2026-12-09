@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.0.15
+
+[compare changes](https://github.com/shba007/mdrive-web/compare/v0.0.14...v0.0.15)
+
+### 🚀 Enhancements
+
+- Update upload dialog to queue files until upload is pressed ([221ebd9](https://github.com/shba007/mdrive-web/commit/221ebd9))
+
+### ❤️ Contributors
+
+- Shirsendu Bairagi ([@shba007](https://github.com/shba007))
+
 ## v0.0.14
 
 [compare changes](https://github.com/shba007/mdrive-web/compare/v0.0.13...v0.0.14)
