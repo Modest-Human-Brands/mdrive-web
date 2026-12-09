@@ -23,7 +23,7 @@ function send() {
     @submit.prevent="send"
     @keydown.esc.stop="emit('close')"
   >
-    <span class="grid size-7 shrink-0 place-items-center rounded-full border-2 border-white">
+    <span class="grid size-7 shrink-0 place-items-center rounded-full text-muted">
       <IconComment aria-hidden="true" />
     </span>
     <input

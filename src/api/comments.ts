@@ -1,5 +1,13 @@
 import { request } from './http'
 
+/** Where a comment points, as percentages (0-100) of the media; `w` and `h` make it a selected area instead of a point. */
+export interface CommentSpot {
+  x: number
+  y: number
+  w?: number
+  h?: number
+}
+
 export interface CommentAuthor {
   name: string
   role: string
@@ -19,8 +27,8 @@ export interface Comment {
   commentId: string
   parentId: null
   text: string
-  /** Pin position as percentages (0-100) of the media, or null for a general comment */
-  coordinates: { x: number; y: number } | null
+  /** Pin (or area) position on the media, or null for a general comment */
+  coordinates: CommentSpot | null
   /** Second of the video the comment is about; null for photos */
   timecodeSec?: number | null
   author: CommentAuthor
@@ -32,7 +40,7 @@ export interface NewComment {
   mediaIds: string[]
   text: string
   parentId?: string | null
-  coordinates?: { x: number; y: number } | null
+  coordinates?: CommentSpot | null
   timecodeSec?: number | null
   // The author is the verified member; the API sets it.
 }

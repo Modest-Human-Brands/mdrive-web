@@ -84,3 +84,36 @@ describe('video timecodes', () => {
     expect(scrubPercent(5, 0)).toBe(0)
   })
 })
+describe('comment spots', () => {
+  const rect = { left: 0, top: 0, width: 200, height: 100 }
+
+  it('turns a click into a point and a drag into an area from its top-left corner', async () => {
+    const { spotFromDrag } = await import('../comments')
+    expect(spotFromDrag({ x: 100, y: 50 }, { x: 102, y: 51 }, rect)).toEqual({ x: 51, y: 51 })
+    expect(spotFromDrag({ x: 120, y: 60 }, { x: 40, y: 20 }, rect)).toEqual({
+      x: 20,
+      y: 20,
+      w: 40,
+      h: 40,
+    })
+  })
+
+  it('tells areas from points', async () => {
+    const { isArea } = await import('../comments')
+    expect(isArea({ x: 1, y: 2, w: 3, h: 4 })).toBe(true)
+    expect(isArea({ x: 1, y: 2 })).toBe(false)
+    expect(isArea(null)).toBe(false)
+  })
+
+  it('lists timed comments in playing order for the scrub bar', async () => {
+    const { seekMarks } = await import('../comments')
+    const c = (id: string, t: number | null) =>
+      ({ commentId: id, text: id, timecodeSec: t, author: { name: 'A' } }) as never
+    expect(
+      seekMarks([c('b', 30), c('x', null), c('a', 3)]).map((m) => [m.commentId, m.at]),
+    ).toEqual([
+      ['a', 3],
+      ['b', 30],
+    ])
+  })
+})

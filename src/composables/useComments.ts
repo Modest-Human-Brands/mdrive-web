@@ -1,6 +1,6 @@
 import { ref, watch, type Ref } from 'vue'
 import { ApiError } from '@/api/http'
-import { commentsApi, type Comment } from '@/api/comments'
+import { commentsApi, type Comment, type CommentSpot } from '@/api/comments'
 
 const messageOf = (e: unknown) =>
   e instanceof ApiError ? e.message : 'Something went wrong. Try again.'
@@ -35,7 +35,7 @@ export function useComments(mediaId: Ref<string | undefined>) {
   async function post(
     text: string,
     options: {
-      coordinates?: { x: number; y: number } | null
+      coordinates?: CommentSpot | null
       timecodeSec?: number | null
       parentId?: string
     } = {},

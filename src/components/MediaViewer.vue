@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { MediaItem } from '@/api/projects'
+import type { CommentSpot } from '@/api/comments'
 import { useComments } from '@/composables/useComments'
 import { useMediaDetail } from '@/composables/useMediaDetail'
 import { useRendition } from '@/composables/useRendition'
@@ -8,11 +9,14 @@ import {
   anchorStyle,
   formatTimecode,
   initial,
+  isArea,
   pinsAt,
   nextZoom,
+  scrubPercent,
+  seekMarks,
+  spotFromDrag,
   timeAgo,
   timelineEntries,
-  toPercent,
   ZOOM_MAX,
   ZOOM_MIN,
 } from '@/domain/comments'
@@ -94,7 +98,15 @@ const { comments, loading, posting, error, post } = useComments(currentId)
 const zoom = ref(1)
 const stage = ref<HTMLElement>()
 /** A comment being written: at a new pin, or (from the viewer bar) about the whole file. */
-const pending = ref<{ x: number; y: number } | null>(null)
+const pending = ref<CommentSpot | null>(null)
+/** Comment mode: the picture takes clicks and drags as comments instead of playing or doing nothing. */
+const commentMode = ref(false)
+/** A drag in progress on the picture (client pixels) and the rect it started in. */
+const drag = ref<{
+  from: { x: number; y: number }
+  to: { x: number; y: number }
+  rect: DOMRect
+} | null>(null)
 const general = ref(false)
 const draft = ref('')
 /** Pin whose popover is open, and pin under the pointer */
@@ -256,6 +268,13 @@ function selectThread(id: string) {
   if (allPins.value.some((c) => c.commentId === id)) showThread(id)
 }
 
+function toggleCommentMode() {
+  commentMode.value = !commentMode.value
+  drag.value = null
+  closeComposer()
+  closeThread()
+}
+
 function toggleGeneral() {
   const open = !general.value
   pending.value = null
@@ -382,15 +401,55 @@ function go(step: 1 | -1) {
   if (next) emit('select', next.id)
 }
 
-function placePin(e: MouseEvent) {
+function dragStart(e: PointerEvent) {
+  if (e.button !== 0 || !stage.value) return
   qualityOpen.value = false
   exportOpen.value = false
-  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
+  const rect = stage.value.getBoundingClientRect()
   if (rect.width <= 0 || rect.height <= 0) return
+  ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
+  const at = { x: e.clientX, y: e.clientY }
+  drag.value = { from: at, to: at, rect }
+}
+
+function dragMove(e: PointerEvent) {
+  if (drag.value) drag.value = { ...drag.value, to: { x: e.clientX, y: e.clientY } }
+}
+
+/** A click pins a point; a drag selects an area. Either opens the composer. */
+function dragEnd(e: PointerEvent) {
+  const d = drag.value
+  drag.value = null
+  if (!d) return
   closeThread()
   general.value = false
   pendingTime.value = timecodeNow() ?? 0
-  pending.value = toPercent({ x: e.clientX, y: e.clientY }, rect)
+  pending.value = spotFromDrag(d.from, { x: e.clientX, y: e.clientY }, d.rect)
+}
+
+/** The rectangle being dragged, as percentages of the picture; null until the pointer has moved. */
+const dragBox = computed(() => {
+  const d = drag.value
+  if (!d) return null
+  const spot = spotFromDrag(d.from, d.to, d.rect)
+  return isArea(spot) ? spot : null
+})
+
+/** Comments with a time, as dots on the strip under the player. */
+const seekList = computed(() => seekMarks(comments.value))
+const seekTrack = ref<HTMLElement>()
+
+function seekFromTrack(e: MouseEvent) {
+  const rect = seekTrack.value?.getBoundingClientRect()
+  if (!rect || rect.width <= 0 || !(duration.value > 0)) return
+  seek(Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width)) * duration.value)
+}
+
+function seekToMark(id: string, at: number) {
+  video.value?.pause()
+  seek(at)
+  if (allPins.value.some((c) => c.commentId === id)) showThread(id)
+  else selectedId.value = id
 }
 
 async function submitComment() {
@@ -422,10 +481,12 @@ function onKey(e: KeyboardEvent) {
     else if (menuOpen.value) menuOpen.value = false
     else if (historyOpen.value) historyOpen.value = false
     else if (compareFrom.value !== null) compareFrom.value = null
+    else if (drag.value) drag.value = null
     else if (openId.value || pending.value || general.value) {
       closeThread()
       closeComposer()
-    } else emit('close')
+    } else if (commentMode.value) commentMode.value = false
+    else emit('close')
   } else if (e.key === ' ' && isVideo.value) {
     e.preventDefault()
     togglePlay()
@@ -543,19 +604,53 @@ onBeforeUnmount(() => {
 
       <!-- Stage -->
       <div class="relative flex min-w-0 flex-1 flex-col rounded-xl bg-panel">
+        <span
+          v-if="isVideo && rendition.state.value === 'processing'"
+          class="absolute top-3 right-3 z-10 inline-flex items-center gap-1.5 rounded-full border border-border-strong bg-canvas/90 px-2.5 py-1 text-xs text-muted"
+          role="status"
+          title="You are watching the original while the optimised version is made"
+          data-test="rendition-processing"
+        >
+          <IconLoader class="animate-spin" aria-hidden="true" />
+          Preparing optimised version
+        </span>
+        <span
+          v-else-if="isVideo && rendition.state.value === 'failed'"
+          class="absolute top-3 right-3 z-10 inline-flex items-center gap-1.5 rounded-full border border-danger/50 bg-canvas/90 px-2.5 py-1 text-xs text-danger"
+          role="alert"
+          title="You are watching the original"
+          data-test="rendition-failed"
+        >
+          Optimisation failed
+          <button
+            type="button"
+            class="inline-flex cursor-pointer items-center gap-1 font-medium text-white hover:underline"
+            @click="retryRendition"
+          >
+            <IconRefresh aria-hidden="true" />
+            Retry
+          </button>
+        </span>
         <VersionCompare v-if="pair" :older="pair.older" :newer="pair.newer" :video="isVideo" />
-        <div v-else class="flex min-h-0 flex-1 items-center justify-center overflow-auto p-4">
+        <!-- The picture is fitted to this box (container units), never cropped, and centred in it. -->
+        <div
+          v-else
+          class="flex min-h-0 flex-1 items-center justify-center overflow-auto p-4"
+          style="container-type: size"
+        >
           <div
             ref="stage"
-            class="relative cursor-crosshair [--player-height:55vh] lg:[--player-height:70vh]"
-            :class="isVideo && videoSrc ? 'w-full' : 'inline-block'"
+            class="relative"
+            :class="{ 'inline-block': !(isVideo && videoSrc) }"
             :style="{
               transform: `scale(${zoom})`,
               transformOrigin: 'center',
-              maxWidth: isVideo && videoSrc ? `calc(var(--player-height) * ${aspect})` : undefined,
+              width:
+                isVideo && videoSrc
+                  ? `min(100cqw, calc((100cqh - 2.5rem) * ${aspect}))`
+                  : undefined,
             }"
             data-test="stage"
-            @click="(!isVideo || $event.shiftKey) && placePin($event)"
           >
             <VideoPlayer v-if="isVideo && videoSrc" :aspect="aspect">
               <dash-video
@@ -591,44 +686,33 @@ onBeforeUnmount(() => {
                 @ended="playing = false"
               />
             </VideoPlayer>
-            <p
-              v-if="isVideo && rendition.state.value === 'processing'"
-              class="mt-3 flex items-center justify-center gap-2 text-xs text-muted"
-              role="status"
-              data-test="rendition-processing"
-            >
-              <IconLoader class="animate-spin" aria-hidden="true" />
-              Preparing an optimised version. You are watching the original.
-            </p>
-            <p
-              v-else-if="isVideo && rendition.state.value === 'failed'"
-              class="mt-3 flex items-center justify-center gap-2 text-xs text-danger"
-              role="alert"
-              data-test="rendition-failed"
-            >
-              Could not prepare an optimised version. You are watching the original.
-              <button
-                type="button"
-                class="inline-flex cursor-pointer items-center gap-1 font-medium text-white hover:underline"
-                @click="retryRendition"
-              >
-                <IconRefresh aria-hidden="true" />
-                Retry
-              </button>
-            </p>
             <img
               v-else
               :src="current.url"
               :alt="current.filename"
-              class="block max-h-[55vh] max-w-full select-none lg:max-h-[70vh]"
+              class="block max-w-full select-none"
+              style="max-width: 100cqw; max-height: 100cqh"
               draggable="false"
+            />
+            <span
+              v-for="c in pins.filter((p) => isArea(p.coordinates))"
+              :key="`area-${c.commentId}`"
+              class="pointer-events-none absolute rounded-sm border border-dashed border-primary bg-primary/15"
+              :class="{ 'bg-primary/30': c.commentId === openId || c.commentId === hoverId }"
+              :style="{
+                left: `${c.coordinates!.x}%`,
+                top: `${c.coordinates!.y}%`,
+                width: `${c.coordinates!.w}%`,
+                height: `${c.coordinates!.h}%`,
+              }"
+              data-test="area"
             />
             <button
               v-for="c in pins"
               :key="c.commentId"
               type="button"
-              class="absolute grid size-7 -translate-x-1/2 -translate-y-1/2 cursor-pointer place-items-center rounded-full border-2 border-white bg-canvas text-xs font-medium"
-              :class="{ 'ring-2 ring-primary': c.commentId === openId }"
+              class="absolute z-20 grid size-7 -translate-x-1/2 -translate-y-1/2 cursor-pointer place-items-center rounded-full bg-primary text-xs font-medium text-white shadow-lg"
+              :class="{ 'ring-2 ring-white/60': c.commentId === openId }"
               :style="{ left: `${c.coordinates!.x}%`, top: `${c.coordinates!.y}%` }"
               :aria-label="`Comment by ${c.author.name}: ${c.text}`"
               :aria-expanded="c.commentId === openId"
@@ -641,6 +725,57 @@ onBeforeUnmount(() => {
             >
               {{ initial(c.author.name) }}
             </button>
+            <!-- Comment mode: this layer takes the pointer, so the player neither plays nor pauses. -->
+            <div
+              v-if="commentMode"
+              class="absolute inset-x-0 top-0 z-10 cursor-crosshair touch-none"
+              :class="isVideo && videoSrc ? 'bottom-16' : 'bottom-0'"
+              data-test="comment-layer"
+              @pointerdown="dragStart"
+              @pointermove="dragMove"
+              @pointerup="dragEnd"
+              @pointercancel="drag = null"
+            />
+            <span
+              v-if="dragBox"
+              class="pointer-events-none absolute rounded-sm border border-dashed border-primary bg-primary/20"
+              :style="{
+                left: `${dragBox.x}%`,
+                top: `${dragBox.y}%`,
+                width: `${dragBox.w}%`,
+                height: `${dragBox.h}%`,
+              }"
+              data-test="drag-box"
+            />
+            <!-- Where the comments sit in time: a strip under the player, in step with its length. -->
+            <div
+              v-if="isVideo && videoSrc"
+              ref="seekTrack"
+              class="absolute inset-x-0 top-full mt-2 h-4 cursor-pointer"
+              role="group"
+              aria-label="Comments on the timeline"
+              data-test="seek-marks"
+              @click="seekFromTrack"
+            >
+              <span
+                class="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-border-strong"
+              />
+              <span
+                class="absolute top-1/2 left-0 h-1 -translate-y-1/2 rounded-full bg-primary/60"
+                :style="{ width: `${scrubPercent(time, duration)}%` }"
+              />
+              <button
+                v-for="m in seekList"
+                :key="m.commentId"
+                type="button"
+                class="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 cursor-pointer rounded-full bg-primary shadow ring-2 ring-canvas hover:scale-125"
+                :style="{ left: `${scrubPercent(m.at, duration)}%` }"
+                :title="m.label"
+                :aria-label="m.label"
+                data-test="seek-mark"
+                @click.stop="seekToMark(m.commentId, m.at)"
+              />
+            </div>
             <div
               v-if="hovered"
               class="pointer-events-none absolute z-10 w-70 max-w-[90vw] rounded-2xl border border-border-strong bg-canvas p-3 shadow-2xl"
@@ -667,7 +802,18 @@ onBeforeUnmount(() => {
             </Teleport>
             <template v-if="pending">
               <span
-                class="absolute size-7 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-dashed border-primary bg-primary/30"
+                v-if="isArea(pending)"
+                class="pointer-events-none absolute rounded-sm border border-dashed border-primary bg-primary/20"
+                :style="{
+                  left: `${pending.x}%`,
+                  top: `${pending.y}%`,
+                  width: `${pending.w}%`,
+                  height: `${pending.h}%`,
+                }"
+                data-test="pending-area"
+              />
+              <span
+                class="absolute size-7 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary/40 ring-2 ring-primary"
                 :style="{ left: `${pending.x}%`, top: `${pending.y}%` }"
                 data-test="pending-pin"
               />
@@ -734,12 +880,25 @@ onBeforeUnmount(() => {
         />
 
         <p
-          v-if="isVideo && videoSrc && !pair"
-          class="px-6 pb-2 text-center text-xs text-muted"
+          v-if="!pair && (commentMode || (isVideo && videoSrc))"
+          class="flex items-center justify-center gap-2 px-6 pb-2 text-center text-xs text-muted"
           data-test="pin-hint"
         >
-          {{ marks.length }} timecoded {{ marks.length === 1 ? 'pin' : 'pins' }} · shift-click the
-          picture to pin a comment
+          <template v-if="commentMode">
+            Click the picture to comment, or drag to select an area.
+            <button
+              type="button"
+              class="cursor-pointer text-white hover:underline"
+              data-test="whole-file"
+              @click="toggleGeneral"
+            >
+              Comment on the whole file
+            </button>
+          </template>
+          <template v-else>
+            {{ marks.length }} timecoded {{ marks.length === 1 ? 'pin' : 'pins' }} · turn on comment
+            mode to add one
+          </template>
         </p>
 
         <div class="flex justify-center pb-4">
@@ -833,11 +992,11 @@ onBeforeUnmount(() => {
             <button
               type="button"
               class="grid size-8 cursor-pointer place-items-center rounded-full hover:text-white"
-              :class="general ? 'bg-panel text-white' : 'text-muted'"
-              :aria-pressed="general"
-              title="Comment on the whole file"
+              :class="commentMode ? 'bg-primary text-white' : 'text-muted'"
+              :aria-pressed="commentMode"
+              title="Comment mode: click or drag on the picture to comment"
               aria-label="Add comment"
-              @click="toggleGeneral"
+              @click="toggleCommentMode"
             >
               <IconComment aria-hidden="true" />
             </button>

@@ -59,6 +59,14 @@ async function mountViewer(extra: Record<string, unknown> = {}) {
 
 const posted = () => create.mock.calls[0]![0] as Record<string, unknown>
 
+/** Fires a pointer event at a client position (jsdom's pointer events carry no coordinates by themselves). */
+async function pointer(w: { element: Element }, type: string, x: number, y: number) {
+  w.element.dispatchEvent(
+    new MouseEvent(type, { clientX: x, clientY: y, button: 0, bubbles: true }),
+  )
+  await flushPromises()
+}
+
 describe('MediaViewer comments', () => {
   beforeEach(() => {
     vi.clearAllMocks()
@@ -97,14 +105,22 @@ describe('MediaViewer comments', () => {
     expect(posted()).toMatchObject({ text: 'agreed', parentId: 'c1' })
   })
 
-  it('comments at a new pin, or on the whole file from the viewer bar', async () => {
+  it('comments at a point or on a dragged area once comment mode is on, or on the whole file', async () => {
     const wrapper = await mountViewer()
     expect(wrapper.find('[data-test="composer"]').exists()).toBe(false)
 
     const stage = wrapper.get('[data-test="stage"]')
     stage.element.getBoundingClientRect = () =>
       ({ left: 0, top: 0, width: 200, height: 100 }) as DOMRect
-    await stage.trigger('click', { clientX: 100, clientY: 25 })
+    // Without the mode the picture takes no comments, and the bar button opens no composer.
+    expect(wrapper.find('[data-test="comment-layer"]').exists()).toBe(false)
+    await wrapper.get('button[aria-label="Add comment"]').trigger('click')
+    expect(wrapper.find('[data-test="composer"]').exists()).toBe(false)
+    expect(wrapper.get('button[aria-label="Add comment"]').attributes('aria-pressed')).toBe('true')
+
+    const layer = wrapper.get('[data-test="comment-layer"]')
+    await pointer(layer, 'pointerdown', 100, 25)
+    await pointer(layer, 'pointerup', 100, 25)
     const composer = wrapper.get('[data-test="composer"]')
     await composer.get('input').setValue('here')
     await composer.trigger('submit')
@@ -112,8 +128,23 @@ describe('MediaViewer comments', () => {
     expect(posted()).toMatchObject({ text: 'here', coordinates: { x: 50, y: 25 } })
     expect(wrapper.find('[data-test="composer"]').exists()).toBe(false)
 
+    // A drag selects an area from its top-left corner.
     create.mockClear()
-    await wrapper.get('button[aria-label="Add comment"]').trigger('click')
+    await pointer(layer, 'pointerdown', 120, 60)
+    await pointer(layer, 'pointermove', 40, 20)
+    expect(wrapper.find('[data-test="drag-box"]').exists()).toBe(true)
+    await pointer(layer, 'pointerup', 40, 20)
+    const area = wrapper.get('[data-test="composer"]')
+    await area.get('input').setValue('this part')
+    await area.trigger('submit')
+    await flushPromises()
+    expect(posted()).toMatchObject({
+      text: 'this part',
+      coordinates: { x: 20, y: 20, w: 40, h: 40 },
+    })
+
+    create.mockClear()
+    await wrapper.get('[data-test="whole-file"]').trigger('click')
     const general = wrapper.get('[data-test="composer"]')
     await general.get('input').setValue('overall')
     await general.trigger('submit')
@@ -152,6 +183,8 @@ describe('MediaViewer comments', () => {
 
     expect(wrapper.get('video').attributes('src')).toBe('/clip.mp4')
     expect(wrapper.get('[data-test="pin-hint"]').text()).toContain('2 timecoded pins')
+    // Both comments sit on the strip under the player, even though no pin is drawn at 00:00.
+    expect(wrapper.findAll('[data-test="seek-mark"]')).toHaveLength(2)
     expect(wrapper.get('[data-test="comment"]').text()).toContain('00:07')
     // At 00:00 no timed pin is near, so none is drawn on the picture.
     expect(wrapper.findAll('[data-test="pin"]')).toHaveLength(0)
@@ -159,10 +192,13 @@ describe('MediaViewer comments', () => {
     const stage = wrapper.get('[data-test="stage"]')
     stage.element.getBoundingClientRect = () =>
       ({ left: 0, top: 0, width: 200, height: 100 }) as DOMRect
-    // On a video a shift-click pins; a plain click is left to the player.
+    // A plain click is left to the player; in comment mode the click pins.
     await stage.trigger('click', { clientX: 100, clientY: 50 })
     expect(wrapper.find('[data-test="composer"]').exists()).toBe(false)
-    await stage.trigger('click', { clientX: 100, clientY: 50, shiftKey: true })
+    await wrapper.get('button[aria-label="Add comment"]').trigger('click')
+    const layer = wrapper.get('[data-test="comment-layer"]')
+    await pointer(layer, 'pointerdown', 100, 50)
+    await pointer(layer, 'pointerup', 100, 50)
     const composer = wrapper.get('[data-test="composer"]')
     await composer.get('input').setValue('cut here')
     await composer.trigger('submit')

@@ -1,4 +1,4 @@
-import type { Comment, CommentReply } from '@/api/comments'
+import type { Comment, CommentReply, CommentSpot } from '@/api/comments'
 
 /** "just now", "5m ago", "2h ago", "3d ago", else a short date. */
 export function timeAgo(iso: string, now: number = Date.now()): string {
@@ -93,4 +93,52 @@ export function pinsAt<T extends { timecodeSec?: number | null }>(pins: T[], tim
 export function scrubPercent(time: number, duration: number): number {
   if (!(duration > 0)) return 0
   return Math.min(100, Math.max(0, (time / duration) * 100))
+}
+
+/** Pointer travel (px) below which a press-and-release is a click, not a drag. */
+export const DRAG_THRESHOLD_PX = 6
+
+/** A press-and-release as a spot: a point for a click, else the dragged rectangle (top-left corner, size). */
+export function spotFromDrag(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  rect: { left: number; top: number; width: number; height: number },
+): CommentSpot {
+  const a = toPercent(from, rect)
+  const b = toPercent(to, rect)
+  if (Math.hypot(to.x - from.x, to.y - from.y) < DRAG_THRESHOLD_PX) return b
+  const x = Math.min(a.x, b.x)
+  const y = Math.min(a.y, b.y)
+  const w = round1(Math.abs(a.x - b.x))
+  const h = round1(Math.abs(a.y - b.y))
+  // A drag that clamps to a line is still a point.
+  return w > 0 && h > 0 ? { x, y, w, h } : b
+}
+
+/** Whether a spot is a selected area rather than a point. */
+export function isArea(spot: CommentSpot | null | undefined): spot is Required<CommentSpot> {
+  return !!spot && (spot.w ?? 0) > 0 && (spot.h ?? 0) > 0
+}
+
+export interface SeekMark {
+  commentId: string
+  at: number
+  label: string
+}
+
+/** Timed comments as marks for the scrub bar, in playing order. */
+export function seekMarks(threads: Comment[]): SeekMark[] {
+  return threads
+    .flatMap((c) =>
+      c.timecodeSec == null
+        ? []
+        : [
+            {
+              commentId: c.commentId,
+              at: c.timecodeSec,
+              label: `${formatTimecode(c.timecodeSec)} · ${c.author.name}: ${c.text}`,
+            },
+          ],
+    )
+    .sort((a, b) => a.at - b.at)
 }
