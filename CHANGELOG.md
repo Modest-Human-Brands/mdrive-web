@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.0.18
+
+[compare changes](https://github.com/shba007/mdrive-web/compare/v0.0.17...v0.0.18)
+
+### 🚀 Enhancements
+
+- Enhance rendition handling with progress tracking and ETA display ([dd610ac](https://github.com/shba007/mdrive-web/commit/dd610ac))
+
+### ❤️ Contributors
+
+- Shirsendu Bairagi ([@shba007](https://github.com/shba007))
+
 ## v0.0.17
 
 [compare changes](https://github.com/shba007/mdrive-web/compare/v0.0.16...v0.0.17)
