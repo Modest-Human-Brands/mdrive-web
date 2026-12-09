@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.0.13
+
+[compare changes](https://github.com/shba007/mdrive-web/compare/v0.0.12...v0.0.13)
+
+### 💅 Refactors
+
+- Update API handling to call MDrive API directly and remove proxy configurations ([cc4752d](https://github.com/shba007/mdrive-web/commit/cc4752d))
+
+### ❤️ Contributors
+
+- Shirsendu Bairagi ([@shba007](https://github.com/shba007))
+
 ## v0.0.12
 
 [compare changes](https://github.com/shba007/mdrive-web/compare/v0.0.11...v0.0.12)
