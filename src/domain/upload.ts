@@ -85,7 +85,7 @@ export function entryChip(entry: { status: string; progress: number }): {
 } {
   switch (entry.status) {
     case 'ready':
-      return { text: 'Starting', cls: 'bg-border-strong' }
+      return { text: 'Ready', cls: 'bg-border-strong' }
     case 'uploading':
       return { text: `Uploading ${entry.progress}%`, cls: 'bg-info' }
     case 'processing':
@@ -101,5 +101,5 @@ export function entryChip(entry: { status: string; progress: number }): {
 export function entryAction(entry: { status: string }): 'Retry' | 'Remove' | 'Cancel' | null {
   if (entry.status === 'failed') return 'Retry'
   if (entry.status === 'processing') return null
-  return entry.status === 'done' ? 'Remove' : 'Cancel'
+  return entry.status === 'uploading' ? 'Cancel' : 'Remove'
 }

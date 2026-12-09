@@ -69,7 +69,7 @@ describe('upload domain', () => {
 })
 describe('entryChip and entryAction', () => {
   it('names each stage', () => {
-    expect(entryChip({ status: 'ready', progress: 0 }).text).toBe('Starting')
+    expect(entryChip({ status: 'ready', progress: 0 }).text).toBe('Ready')
     expect(entryChip({ status: 'uploading', progress: 62 }).text).toBe('Uploading 62%')
     expect(entryChip({ status: 'processing', progress: 100 }).text).toBe('Processing')
     expect(entryChip({ status: 'done', progress: 100 }).text).toBe('Uploaded')

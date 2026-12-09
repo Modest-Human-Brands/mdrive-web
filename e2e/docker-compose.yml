@@ -63,7 +63,7 @@ services:
       NITRO_MDRIVE_PRIVATE_SYNC_INTERVAL_SECONDS: '${E2E_SYNC_SECONDS:-20}'
       NOTION_API_KEY: stub
       NOTION_API_BASE_URL: http://stub:3200
-      NITRO_MDRIVE_PRIVATE_NOTION_DB_ID: '{"organization":"ds-organization","contact":"ds-contact","project":"ds-project","media":"ds-media","version":"ds-version"}'
+      NOTION_DB_ID: '{"organization":"ds-organization","contact":"ds-contact","project":"ds-project","media":"ds-media","version":"ds-version"}'
       NITRO_MDRIVE_PRIVATE_MMEDIA_URL: http://mmedia:3111
       NITRO_MDRIVE_PRIVATE_MMEDIA_API_KEY: e2e-mmedia-key
       # Redirect target of /media/** (the browser follows it, so it must be reachable from the host)

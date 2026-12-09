@@ -20,11 +20,12 @@ const running = computed(() => uploader.value.running.value)
 const input = ref<HTMLInputElement>()
 const dragging = ref(false)
 
-/** Files start uploading as soon as they are added. */
+/** Files wait in the list until Upload is pressed. */
 function addFiles(files: File[]) {
-  const current = uploader.value
-  void current.start(current.add(files))
+  uploader.value.add(files)
 }
+
+const queued = computed(() => entries.value.filter((e) => e.status === 'ready'))
 
 function onPick(e: Event) {
   const el = e.target as HTMLInputElement
@@ -41,8 +42,21 @@ function actionFor(entry: UploadEntry): { label: string; run: () => void } | nul
   const current = uploader.value
   if (entry.status === 'failed') return { label: 'Retry', run: () => void current.retry(entry) }
   if (entry.status === 'processing') return null
-  const label = entry.status === 'done' ? 'Remove' : 'Cancel'
+  const label = entry.status === 'uploading' ? 'Cancel' : 'Remove'
   return { label, run: () => current.remove(entry) }
+}
+
+/** Starts the queued files, then closes the dialog; the uploads continue in the progress card. */
+function upload() {
+  const current = uploader.value
+  void current.start(queued.value)
+  hide()
+}
+
+/** Closing without Upload drops the files that never started; uploads already running carry on in the card. */
+function close() {
+  for (const entry of queued.value) uploader.value.remove(entry)
+  hide()
 }
 
 /** Closes the dialog and leaves the uploads running, shown in the progress card. */
@@ -92,7 +106,7 @@ onBeforeUnmount(() => {
       role="dialog"
       aria-modal="true"
       aria-labelledby="upload-title"
-      @keydown.esc="hide"
+      @keydown.esc="close"
     >
       <div
         class="w-full max-w-lg overflow-hidden rounded-2xl border border-border-strong bg-raised shadow-2xl"
@@ -105,7 +119,7 @@ onBeforeUnmount(() => {
               type="button"
               class="absolute -top-1 -right-1 cursor-pointer text-muted hover:text-white"
               aria-label="Close"
-              @click="hide"
+              @click="close"
             >
               <IconX aria-hidden="true" />
             </button>
@@ -188,11 +202,12 @@ onBeforeUnmount(() => {
           </button>
           <button
             type="button"
-            :disabled="!entries.length"
+            :disabled="!queued.length"
             class="cursor-pointer rounded-lg bg-white px-6 py-2 text-sm font-medium text-canvas disabled:cursor-not-allowed disabled:bg-panel disabled:text-muted"
-            @click="hide"
+            data-test="upload"
+            @click="upload"
           >
-            Continue
+            Upload
           </button>
         </div>
       </div>
