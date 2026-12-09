@@ -52,7 +52,7 @@ Two open items from the audit; both change where code lives, so they need your d
 
 ## D6: packaging and tidy
 
-- `Dockerfile`: `EXPOSE 3000` but the app runs on `PORT` 3004; set `ENV PORT=3004` and `EXPOSE 3004`; the `ARG SITE_URL` used for `NITRO_PUBLIC_SITE_URL` is never declared; add a `HEALTHCHECK` on `/api/health`.
+- `Dockerfile`: the app listens on `PORT` 3000 like every other service (`ENV PORT=3000`, `EXPOSE 3000`; local dev still uses 3004 from `.env`); the `ARG SITE_URL` used for `NITRO_PUBLIC_SITE_URL` is never declared; add a `HEALTHCHECK` on `/api/health`.
 - README: the env table uses `NITRO_PRIVATE_*` names, the code reads `NITRO_MDRIVE_PRIVATE_*`; fix and add the new variables.
 - Remove `temp/motia` and `temp/nitro`; finish or drop the `sync:resource` task.
 

@@ -10,7 +10,7 @@ export interface MigrationProgress {
 const MOCK_FILES_PER_KIND = 120
 
 /**
- * MOCK: code-drive has no migration endpoints yet (see docs/api-contract-proposals.md).
+ * MOCK: code-drive has no migration endpoints yet.
  * It simulates a run client-side. Returns a function that cancels the run.
  */
 /** MOCK figures for the plan preview, per source; the design's sample numbers. */

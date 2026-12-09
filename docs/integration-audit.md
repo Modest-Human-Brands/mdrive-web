@@ -4,7 +4,7 @@ Date: 2026-11-14. Read-only review of the three repos by code reading; nothing w
 
 ```
 MDrive Web (code-drive-web)
-  -> MDrive backend (code-drive, Nitro, :3004)   R2: presigned URLs + cache, Notion: all records
+  -> MDrive backend (code-drive, Nitro, :3004 in dev, :3000 in Docker)   R2: presigned URLs + cache, Notion: all records
        -> MMedia (code-media, Motia/III, :3111)  R2: read and write, Notion: (expected)
 ```
 

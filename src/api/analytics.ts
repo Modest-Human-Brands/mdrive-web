@@ -72,7 +72,7 @@ function series(days: number, total: number): number[] {
 
 /**
  * MOCK: code-drive has no analytics endpoints yet. Returns sample figures,
- * scaled to the range. Replace with the real endpoint (see docs/api-contract-proposals.md).
+ * scaled to the range. Replace with the real endpoint.
  */
 export const analyticsApi = {
   async get(range: AnalyticsRange): Promise<Analytics> {

@@ -55,7 +55,7 @@ services:
     image: mdrive:e2e
     depends_on: [stub, mmedia]
     ports:
-      - '13004:3004'
+      - '13004:3000'
     extra_hosts:
       - 'host.docker.internal:host-gateway'
     environment:
@@ -91,7 +91,7 @@ services:
     environment:
       III_MMEDIA_API_KEY: e2e-mmedia-key
       III_MMEDIA_DRIVE_API_KEY: e2e-drive-key
-      III_MMEDIA_DRIVE_URL: http://drive:3004
+      III_MMEDIA_DRIVE_URL: http://drive:3000
       III_MMEDIA_SITE_URL: http://site.test
       III_MMEDIA_CDN_HOST: http://cdn.test
       III_MMEDIA_DRIVE_S3_ENDPOINT: http://s3:9000

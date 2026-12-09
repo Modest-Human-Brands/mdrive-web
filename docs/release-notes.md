@@ -1,6 +1,6 @@
 # MDrive Web, release notes (2026-12-07)
 
-Result of the 12-cycle plan in `docs/design-change-list.md`. Nothing is committed yet.
+Result of the 12-cycle design-vs-code plan. Nothing is committed yet.
 
 ## What works (checked in a browser against the local harness `e2e/`)
 
