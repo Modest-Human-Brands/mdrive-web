@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.0.16
+
+[compare changes](https://github.com/shba007/mdrive-web/compare/v0.0.15...v0.0.16)
+
+### 🚀 Enhancements
+
+- Add DASH video support and rendition management ([a8ff4f6](https://github.com/shba007/mdrive-web/commit/a8ff4f6))
+
+### ❤️ Contributors
+
+- Shirsendu Bairagi ([@shba007](https://github.com/shba007))
+
 ## v0.0.15
 
 [compare changes](https://github.com/shba007/mdrive-web/compare/v0.0.14...v0.0.15)
