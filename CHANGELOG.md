@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.0.17
+
+[compare changes](https://github.com/shba007/mdrive-web/compare/v0.0.16...v0.0.17)
+
+### 🚀 Enhancements
+
+- Enhance comment functionality with area selection and improved UI elements ([440b91a](https://github.com/shba007/mdrive-web/commit/440b91a))
+
+### ❤️ Contributors
+
+- Shirsendu Bairagi ([@shba007](https://github.com/shba007))
+
 ## v0.0.16
 
 [compare changes](https://github.com/shba007/mdrive-web/compare/v0.0.15...v0.0.16)
