@@ -63,10 +63,13 @@ export const mediaApi = {
 
   /** State of the optimised version of a video. */
   rendition: (mediaId: string, signal?: AbortSignal) =>
-    request<{ state: RenditionState; manifestUrl?: string; error?: string }>(
-      `/media/${encodeURIComponent(mediaId)}/rendition`,
-      { signal },
-    ),
+    request<{
+      state: RenditionState
+      manifestUrl?: string
+      progress?: number
+      etaSec?: number
+      error?: string
+    }>(`/media/${encodeURIComponent(mediaId)}/rendition`, { signal }),
 
   /** Forgets a failed optimisation so the next play starts it again. */
   resetRendition: (mediaId: string) =>

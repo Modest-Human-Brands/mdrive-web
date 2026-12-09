@@ -12,7 +12,6 @@ import {
   isArea,
   pinsAt,
   nextZoom,
-  scrubPercent,
   seekMarks,
   spotFromDrag,
   timeAgo,
@@ -20,6 +19,7 @@ import {
   ZOOM_MAX,
   ZOOM_MIN,
 } from '@/domain/comments'
+import { renditionLabel } from '@/domain/rendition'
 import CommentAvatar from '@/components/CommentAvatar.vue'
 import CommentCard from '@/components/CommentCard.vue'
 import CommentComposer from '@/components/CommentComposer.vue'
@@ -160,6 +160,7 @@ watch(currentId, () => {
   exportOpen.value = false
   dashFailed.value = false
   resume = null
+  renewals = 0
 })
 
 const allPins = computed(() => comments.value.filter((c) => c.coordinates))
@@ -333,6 +334,18 @@ function onDashError() {
   dashFailed.value = true
 }
 
+/**
+ * The original is served through a short-lived private link (it is renewed on every request, never cached). When it
+ * runs out mid-play the element errors: ask the stream address again for a fresh link and carry on from the same second.
+ */
+let renewals = 0
+function renewOriginal() {
+  if (renewals >= 3 || !video.value) return
+  renewals += 1
+  resume = { at: video.value.currentTime, play: !video.value.paused }
+  video.value.load()
+}
+
 /** Plays the stream again from where it stopped, which asks Drive to start the optimisation once more. */
 async function retryRendition() {
   resume = { at: video.value?.currentTime ?? 0, play: !!video.value && !video.value.paused }
@@ -435,19 +448,14 @@ const dragBox = computed(() => {
   return isArea(spot) ? spot : null
 })
 
-/** Comments with a time, as dots on the strip under the player. */
-const seekList = computed(() => seekMarks(comments.value))
-const seekTrack = ref<HTMLElement>()
+/** Comments with a time, drawn as dots on the player's own seek bar. */
+const playerMarks = computed(() =>
+  seekMarks(comments.value).map((m) => ({ id: m.commentId, at: m.at, label: m.label })),
+)
 
-function seekFromTrack(e: MouseEvent) {
-  const rect = seekTrack.value?.getBoundingClientRect()
-  if (!rect || rect.width <= 0 || !(duration.value > 0)) return
-  seek(Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width)) * duration.value)
-}
-
-function seekToMark(id: string, at: number) {
+/** A press on the seek bar near a dot: the bar has already moved to that second, so open the comment. */
+function openMark(id: string) {
   video.value?.pause()
-  seek(at)
   if (allPins.value.some((c) => c.commentId === id)) showThread(id)
   else selectedId.value = id
 }
@@ -611,8 +619,22 @@ onBeforeUnmount(() => {
           title="You are watching the original while the optimised version is made"
           data-test="rendition-processing"
         >
-          <IconLoader class="animate-spin" aria-hidden="true" />
-          Preparing optimised version
+          <IconLoader v-if="!rendition.progress.value" class="animate-spin" aria-hidden="true" />
+          <span
+            v-else
+            class="h-1.5 w-12 overflow-hidden rounded-full bg-border-strong"
+            role="progressbar"
+            :aria-valuenow="rendition.progress.value"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            data-test="rendition-bar"
+          >
+            <span
+              class="block h-full bg-primary"
+              :style="{ width: `${rendition.progress.value}%` }"
+            />
+          </span>
+          {{ renditionLabel(rendition.progress.value, rendition.etaSec.value) }}
         </span>
         <span
           v-else-if="isVideo && rendition.state.value === 'failed'"
@@ -652,7 +674,12 @@ onBeforeUnmount(() => {
             }"
             data-test="stage"
           >
-            <VideoPlayer v-if="isVideo && videoSrc" :aspect="aspect">
+            <VideoPlayer
+              v-if="isVideo && videoSrc"
+              :aspect="aspect"
+              :marks="playerMarks"
+              @mark="openMark"
+            >
               <dash-video
                 v-if="dashSrc"
                 :key="dashSrc"
@@ -684,6 +711,7 @@ onBeforeUnmount(() => {
                 @play="playing = true"
                 @pause="playing = false"
                 @ended="playing = false"
+                @error="renewOriginal"
               />
             </VideoPlayer>
             <img
@@ -747,35 +775,6 @@ onBeforeUnmount(() => {
               }"
               data-test="drag-box"
             />
-            <!-- Where the comments sit in time: a strip under the player, in step with its length. -->
-            <div
-              v-if="isVideo && videoSrc"
-              ref="seekTrack"
-              class="absolute inset-x-0 top-full mt-2 h-4 cursor-pointer"
-              role="group"
-              aria-label="Comments on the timeline"
-              data-test="seek-marks"
-              @click="seekFromTrack"
-            >
-              <span
-                class="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-border-strong"
-              />
-              <span
-                class="absolute top-1/2 left-0 h-1 -translate-y-1/2 rounded-full bg-primary/60"
-                :style="{ width: `${scrubPercent(time, duration)}%` }"
-              />
-              <button
-                v-for="m in seekList"
-                :key="m.commentId"
-                type="button"
-                class="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 cursor-pointer rounded-full bg-primary shadow ring-2 ring-canvas hover:scale-125"
-                :style="{ left: `${scrubPercent(m.at, duration)}%` }"
-                :title="m.label"
-                :aria-label="m.label"
-                data-test="seek-mark"
-                @click.stop="seekToMark(m.commentId, m.at)"
-              />
-            </div>
             <div
               v-if="hovered"
               class="pointer-events-none absolute z-10 w-70 max-w-[90vw] rounded-2xl border border-border-strong bg-canvas p-3 shadow-2xl"

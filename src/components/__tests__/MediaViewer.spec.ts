@@ -11,6 +11,7 @@ vi.mock('@/api/projects', () => ({
 }))
 
 const { default: MediaViewer } = await import('../MediaViewer.vue')
+const { default: VideoPlayer } = await import('../VideoPlayer.vue')
 
 const comment = (commentId: string, name: string, minute: number, extra = {}) => ({
   commentId,
@@ -183,8 +184,9 @@ describe('MediaViewer comments', () => {
 
     expect(wrapper.get('video').attributes('src')).toBe('/clip.mp4')
     expect(wrapper.get('[data-test="pin-hint"]').text()).toContain('2 timecoded pins')
-    // Both comments sit on the strip under the player, even though no pin is drawn at 00:00.
-    expect(wrapper.findAll('[data-test="seek-mark"]')).toHaveLength(2)
+    // Both comments are marks on the player's own seek bar, even though no pin is drawn at 00:00.
+    expect(wrapper.findComponent(VideoPlayer).props('marks')).toHaveLength(2)
+    expect(wrapper.find('[data-test="seek-marks"]').exists()).toBe(false)
     expect(wrapper.get('[data-test="comment"]').text()).toContain('00:07')
     // At 00:00 no timed pin is near, so none is drawn on the picture.
     expect(wrapper.findAll('[data-test="pin"]')).toHaveLength(0)

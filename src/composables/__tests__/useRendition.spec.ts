@@ -36,11 +36,26 @@ describe('useRendition', () => {
     await vi.advanceTimersByTimeAsync(0)
     expect(r.state.value).toBe('processing')
 
-    await vi.advanceTimersByTimeAsync(4000)
+    await vi.advanceTimersByTimeAsync(3000)
     expect(r.state.value).toBe('ready')
 
     await vi.advanceTimersByTimeAsync(20000)
     expect(rendition).toHaveBeenCalledTimes(2)
+    r.scope.stop()
+  })
+
+  it('follows the percentage and time left', async () => {
+    rendition
+      .mockResolvedValueOnce({ state: 'processing', progress: 12 })
+      .mockResolvedValueOnce({ state: 'processing', progress: 55, etaSec: 80 })
+    const r = mount('m1')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(r.progress.value).toBe(12)
+    expect(r.etaSec.value).toBeUndefined()
+
+    await vi.advanceTimersByTimeAsync(3000)
+    expect(r.progress.value).toBe(55)
+    expect(r.etaSec.value).toBe(80)
     r.scope.stop()
   })
 
