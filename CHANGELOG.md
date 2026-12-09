@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.0.19
+
+[compare changes](https://github.com/shba007/mdrive-web/compare/v0.0.18...v0.0.19)
+
+### 🚀 Enhancements
+
+- Enhance VideoPlayer component with additional media controls and styles ([fd10b3e](https://github.com/shba007/mdrive-web/commit/fd10b3e))
+
+### ❤️ Contributors
+
+- Shirsendu Bairagi ([@shba007](https://github.com/shba007))
+
 ## v0.0.18
 
 [compare changes](https://github.com/shba007/mdrive-web/compare/v0.0.17...v0.0.18)
