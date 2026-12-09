@@ -2,10 +2,18 @@
 import BrandMark from '@/components/ui/BrandMark.vue'
 import { useRouter } from 'vue-router'
 import { WIZARD_STEPS } from '@/domain/migration'
+import { useSetupStore } from '@/stores/setup'
 
 /** step 1 to 3 lights that part of the progress bar; 0 hides the bar and Cancel. */
 defineProps<{ step: 0 | 1 | 2 | 3; title: string; lead?: string }>()
 const router = useRouter()
+const setup = useSetupStore()
+
+/** Leaving the move skips it: setup counts as done (so `/` opens projects), but nothing claims it was moved. */
+function cancel() {
+  setup.complete()
+  void router.push({ name: 'projects' })
+}
 </script>
 
 <template>
@@ -17,7 +25,7 @@ const router = useRouter()
           v-if="step > 0"
           type="button"
           class="cursor-pointer text-sm text-muted hover:text-white"
-          @click="router.push({ name: 'setup-done' })"
+          @click="cancel"
         >
           Cancel
         </button>

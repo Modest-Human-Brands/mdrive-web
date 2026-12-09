@@ -8,11 +8,11 @@ js_string() {
 }
 
 # Written when the container starts, so one image serves every environment.
-# The browser always calls its own origin (/api, /media); nginx forwards to MDRIVE_WEB_API_ORIGIN.
+# The browser calls the MDrive API at VITE_MDRIVE_WEB_API_URL directly (the API answers CORS on /api and /media).
 cat > "$TARGET" <<CONFIG
 window.__MDRIVE_CONFIG__ = {
   siteUrl: "$(js_string "${VITE_MDRIVE_WEB_SITE_URL:-}")",
-  apiBaseUrl: "",
+  apiBaseUrl: "$(js_string "${VITE_MDRIVE_WEB_API_URL:-}")",
 }
 CONFIG
 

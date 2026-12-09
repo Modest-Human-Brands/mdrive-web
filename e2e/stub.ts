@@ -134,13 +134,23 @@ function withComputed(page: Page): Page {
 
 // ---------- seed: one test organization with a client, a team member and two projects ----------
 export const SEED = {
+  /** The organization's slug (its "Id" text), not what the form asks for. */
   org: 'e2e-studio',
+  /** Notion users the member pages point at (their "User" relation), not what the form asks for. */
   clientUser: dash('c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1'),
   teamUser: dash('a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7'),
   otherOrg: 'other-studio',
 }
 
+/** What the connect form asks for: Notion page ids. seed() adds these three pages first, in this order. */
+export const FORM_IDS = {
+  clientMember: seedId(),
+  teamMember: seedId(),
+  organization: seedId(),
+}
+
 function seed() {
+  seeded = 0 // FORM_IDS took the first three ids; the pages below get them again, in the same order
   const add = (ds: string, props: Record<string, any>) => addPage(ds, props, seedId())
   const clientMember = add(DS.member, {
     Name: { title: [{ text: { content: 'Asha Kapoor' } }] },
@@ -160,6 +170,12 @@ function seed() {
     Index: { number: 1 },
     'Organization Members': { relation: [{ id: clientMember.id }, { id: teamMember.id }] },
   })
+  if (
+    clientMember.id !== FORM_IDS.clientMember ||
+    teamMember.id !== FORM_IDS.teamMember ||
+    org.id !== FORM_IDS.organization
+  )
+    throw new Error('[stub] seed order changed: update FORM_IDS and e2e/README.md')
   const other = add(DS.organization, {
     Name: { title: [{ text: { content: 'Other Studio' } }] },
     Id: { rich_text: [{ text: { content: SEED.otherOrg } }] },
@@ -349,7 +365,7 @@ Bun.serve({
 
 console.log(`[stub] Notion on ${NOTION_PORT}, media on ${CDN_PORT}, ${pages.size} pages seeded`)
 console.log(
-  `[stub] ids: client user ${SEED.clientUser}, team user ${SEED.teamUser}, organization ${SEED.org}`,
+  `[stub] connect with organization ID ${FORM_IDS.organization}, member ID ${FORM_IDS.clientMember} (client) or ${FORM_IDS.teamMember} (team)`,
 )
 
 // ---------- storage events ----------

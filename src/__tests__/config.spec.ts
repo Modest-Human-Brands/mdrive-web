@@ -15,7 +15,19 @@ describe('config', () => {
   })
 
   it('keeps the API on the same origin when nothing is set', () => {
-    expect(readConfig({}).apiBaseUrl).toBe('')
-    expect(readConfig(undefined).apiBaseUrl).toBe('')
+    expect(readConfig({}, {}).apiBaseUrl).toBe('')
+    expect(readConfig(undefined, {}).apiBaseUrl).toBe('')
+  })
+
+  it('calls the API at the address written at container start, before the build-time one', () => {
+    expect(
+      readConfig(
+        { apiBaseUrl: 'https://drive-api.example.com/' },
+        { apiBaseUrl: 'https://old.example.com' },
+      ).apiBaseUrl,
+    ).toBe('https://drive-api.example.com')
+    expect(readConfig({}, { apiBaseUrl: 'https://drive-api.example.com' }).apiBaseUrl).toBe(
+      'https://drive-api.example.com',
+    )
   })
 })

@@ -118,7 +118,8 @@ services:
     ports:
       - '18080:8080'
     environment:
-      MDRIVE_WEB_API_ORIGIN: http://drive:3004
+      # The browser calls the API directly, so this is the address the host sees (drive's published port)
+      VITE_MDRIVE_WEB_API_URL: http://localhost:13004
 
 volumes:
   s3data:

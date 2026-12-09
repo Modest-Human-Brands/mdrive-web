@@ -55,6 +55,37 @@ describe('request', () => {
     expect(details).toEqual([reason])
   })
 
+  it('tells what to do instead of the bare status when saved details are stale', async () => {
+    const answers: [Response, string][] = [
+      [
+        new Response(
+          JSON.stringify({
+            message: 'Bad Request',
+            data: {
+              errors: [
+                { field: 'x-org-id', code: 'invalid_format', message: 'x-org-id must be …' },
+              ],
+            },
+          }),
+          { status: 400, statusText: 'Bad Request' },
+        ),
+        'The saved organization ID is not a Notion page ID (32 characters). Enter it again.',
+      ],
+      [
+        rejection(404, 'x-org-id', 'organization_not_found', 'Not Found'),
+        'No organization has this ID. Check it and enter it again.',
+      ],
+      [
+        rejection(401, 'x-api-key', 'unauthorized', 'Unauthorized'),
+        'The API key was not accepted. Enter it again.',
+      ],
+    ]
+    for (const [answer, message] of answers) {
+      vi.stubGlobal('fetch', async () => answer)
+      await expect(request('/projects')).rejects.toMatchObject({ message })
+    }
+  })
+
   it('signs out only when the identity headers are rejected, not the action', async () => {
     const listener = vi.fn<() => void>()
     window.addEventListener(UNAUTHORIZED_EVENT, listener)

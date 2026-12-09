@@ -8,12 +8,14 @@ docker compose -f e2e/docker-compose.yml up -d --build
 
 Open http://localhost:18080 and enter (test values only):
 
-| Field            | Value                              |
-| ---------------- | ---------------------------------- |
-| Organization ID  | `e2e-studio`                       |
-| API key          | `e2e-drive-key`                    |
-| User ID (client) | `c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1c1` |
-| User ID (team)   | `a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7` |
+IDs are Notion page ids (32 hex characters, dashes optional):
+
+| Field                           | Value                                  |
+| ------------------------------- | -------------------------------------- |
+| Organization ID                 | `00000000-0000-0000-0000-000000000003` |
+| API key                         | `e2e-drive-key`                        |
+| Member ID (client, Asha Kapoor) | `00000000-0000-0000-0000-000000000001` |
+| Member ID (team, Ravi Menon)    | `00000000-0000-0000-0000-000000000002` |
 
 Stop with `docker compose -f e2e/docker-compose.yml down` (add `-v` to forget the uploaded files and Notion pages).
 

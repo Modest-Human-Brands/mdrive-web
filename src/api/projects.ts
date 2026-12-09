@@ -1,4 +1,19 @@
+import { config } from '@/config'
 import { request } from './http'
+
+/**
+ * The API names a file's `url` and `videoUrl` by path (`/media/image/...`). The browser calls the API directly, so
+ * the path needs the API's address in front; without it the page would ask its own origin and get its own index.html.
+ */
+function fromApi<T extends { url: string; videoUrl?: string }>(item: T): T {
+  const absolute = (value: string) =>
+    value.startsWith('/') ? `${config.apiBaseUrl}${value}` : value
+  return {
+    ...item,
+    url: absolute(item.url),
+    ...(item.videoUrl ? { videoUrl: absolute(item.videoUrl) } : {}),
+  }
+}
 
 export interface ProjectSummary {
   id: string
@@ -54,11 +69,11 @@ export const projectsApi = {
     request<MediaList>(`/projects/${encodeURIComponent(projectId)}/media`, {
       query: { ...params },
       signal,
-    }),
+    }).then((list) => ({ ...list, data: list.data.map(fromApi) })),
 
   /** One media item with its EXIF block. */
   mediaDetail: (mediaId: string, signal?: AbortSignal) =>
-    request<MediaDetail>(`/media/${encodeURIComponent(mediaId)}`, { signal }),
+    request<MediaDetail>(`/media/${encodeURIComponent(mediaId)}`, { signal }).then(fromApi),
 
   /** Files in the release request and where each stands. */
   releaseOverview: (projectId: string, signal?: AbortSignal) =>

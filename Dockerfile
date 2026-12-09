@@ -16,10 +16,9 @@ ARG VERSION
 ARG BUILD_TIME
 
 COPY ./nginx.conf /etc/nginx/nginx.conf
-# Rendered to /etc/nginx/conf.d/default.conf at start-up (MDRIVE_WEB_API_ORIGIN is substituted)
+# Rendered to /etc/nginx/conf.d/default.conf at start-up
 COPY ./docker/default.conf.template /etc/nginx/templates/default.conf.template
-# Runtime settings: the API origin for the proxy, and /config.js for the browser (written at every start)
-COPY ./docker/api-origin.envsh /docker-entrypoint.d/15-api-origin.envsh
+# Runtime settings: /config.js for the browser (written at every start)
 COPY ./docker/runtime-config.sh /docker-entrypoint.d/40-runtime-config.sh
 RUN chmod +x /docker-entrypoint.d/40-runtime-config.sh
 
@@ -28,7 +27,7 @@ COPY --from=builder /app/dist /usr/share/nginx/html
 ENV NODE_ENV=production
 ENV VUE_APP_VERSION=$VERSION
 ENV VUE_APP_BUILD_TIME=$BUILD_TIME
-# Runtime settings (container env): MDRIVE_WEB_API_ORIGIN (or VITE_MDRIVE_WEB_API_URL), VITE_MDRIVE_WEB_SITE_URL
+# Runtime settings (container env): VITE_MDRIVE_WEB_API_URL, VITE_MDRIVE_WEB_SITE_URL
 
 EXPOSE 8080
 

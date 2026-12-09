@@ -59,19 +59,50 @@ const ACCESS_CODES = new Set([
 ])
 const ACCESS_FIELDS = new Set(['x-api-key', 'x-org-id', 'x-user-id'])
 
+type FieldError = { field?: string; code?: string; message?: string }
+
+function firstError(data: unknown): FieldError | undefined {
+  return (data as { data?: { errors?: FieldError[] } } | null)?.data?.errors?.[0]
+}
+
+/** What to tell someone whose saved details were rejected, by `field:code`: what is wrong and what to do. */
+const ACCESS_MESSAGES: Record<string, string> = {
+  'x-api-key:unauthorized': 'The API key was not accepted. Enter it again.',
+  'x-org-id:required': 'The organization ID is missing. Enter it again.',
+  'x-org-id:invalid_format':
+    'The saved organization ID is not a Notion page ID (32 characters). Enter it again.',
+  'x-org-id:organization_not_found': 'No organization has this ID. Check it and enter it again.',
+  'x-user-id:required': 'The member ID is missing. Enter it again.',
+  'x-user-id:invalid_format':
+    'The saved member ID is not a Notion page ID (32 characters). Enter it again.',
+}
+
 /** True when the API rejected who is calling (sign out), not what was asked (e.g. a team-only action). */
 export function isAccessRejected(status: number, data: unknown): boolean {
   if (status === 401) return true
-  const error = (data as { data?: { errors?: { field?: string; code?: string }[] } } | null)?.data
-    ?.errors?.[0]
+  const error = firstError(data)
   return !!error && ACCESS_FIELDS.has(error.field ?? '') && ACCESS_CODES.has(error.code ?? '')
+}
+
+/**
+ * The message for rejected access: a known case says what to do, otherwise the API's own sentence for the field
+ * (e.g. not a member), then its generic reason. The generic one alone ("Bad Request") tells nobody what to fix.
+ */
+function accessMessage(data: unknown, reason: string): string {
+  const error = firstError(data)
+  return (
+    ACCESS_MESSAGES[`${error?.field}:${error?.code}`] ||
+    error?.message ||
+    reason ||
+    'The server rejected your access details.'
+  )
 }
 
 function toApiError(status: number, statusText: string, data: unknown): ApiError {
   const reason = serverReason(data)
   const rejected = isAccessRejected(status, data)
   if (rejected) {
-    const message = reason || 'The server rejected your access details.'
+    const message = accessMessage(data, reason)
     window.dispatchEvent(new CustomEvent(UNAUTHORIZED_EVENT, { detail: message }))
     return new ApiError(status, message)
   }

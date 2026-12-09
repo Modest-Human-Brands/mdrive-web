@@ -36,18 +36,18 @@ Run the MDrive API first (default `http://localhost:3004`).
 
 ## Deploy (Docker)
 
-The container serves the built app with nginx on port 8080 and reverse-proxies `/api` and `/media` to the API, so the browser never needs CORS on the API (it sends none on `/api`).
+The container serves the built app with nginx on port 8080. The browser calls the MDrive API directly at `VITE_MDRIVE_WEB_API_URL`, as the other web apps call theirs; the API answers CORS on `/api` and `/media`.
 
-| Setting (container env, read at every start) | Purpose                                                                                                                                                                                 |
-| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `MDRIVE_WEB_API_ORIGIN`                      | MDrive API origin nginx proxies `/api` and `/media` to, no trailing slash (e.g. `http://drive:3000` on the compose network). `VITE_MDRIVE_WEB_API_URL` is accepted as the same address. |
-| `VITE_MDRIVE_WEB_SITE_URL`                   | Public URL of this app, written to `/config.js` (`window.__MDRIVE_CONFIG__`).                                                                                                           |
+| Setting (container env, read at every start) | Purpose                                                                                                                                             |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `VITE_MDRIVE_WEB_API_URL`                    | Public URL of the MDrive API, as the browser reaches it (e.g. `https://drive-api.example.com`). In development it is the Vite proxy target instead. |
+| `VITE_MDRIVE_WEB_SITE_URL`                   | Public URL of this app.                                                                                                                             |
 
-Nothing is baked into the image: `docker/runtime-config.sh` writes `/config.js` and `docker/api-origin.envsh` picks the proxy target when the container starts, so one image serves every environment. Restart the container after changing either value.
+Nothing is baked into the image: `docker/runtime-config.sh` writes both to `/config.js` (`window.__MDRIVE_CONFIG__`) when the container starts, so one image serves every environment. Restart the container after changing either value.
 
 ```bash
 bun run docker:build
-docker run -p 2000:8080 -e MDRIVE_WEB_API_ORIGIN=http://host.docker.internal:3004 mdrive-web:dev
+docker run -p 2000:8080 -e VITE_MDRIVE_WEB_API_URL=http://localhost:3004 mdrive-web:dev
 ```
 
 Unknown paths fall back to `index.html`, so deep links work.
