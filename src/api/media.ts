@@ -8,6 +8,9 @@ export interface DownloadAsset {
   downloadUrl: string
 }
 
+/** Whether the optimised version of a video is ready; `none` until someone plays it. */
+export type RenditionState = 'none' | 'processing' | 'ready' | 'failed'
+
 export interface ZipJob {
   jobId: string
   state: 'preparing' | 'ready' | 'failed'
@@ -57,6 +60,17 @@ export const mediaApi = {
   /** Starts building a zip of released files (at most 100). */
   startZip: (projectId: string, mediaIds: string[]) =>
     request<ZipJob>('/media/downloads/zip', { method: 'POST', body: { projectId, mediaIds } }),
+
+  /** State of the optimised version of a video. */
+  rendition: (mediaId: string, signal?: AbortSignal) =>
+    request<{ state: RenditionState; manifestUrl?: string; error?: string }>(
+      `/media/${encodeURIComponent(mediaId)}/rendition`,
+      { signal },
+    ),
+
+  /** Forgets a failed optimisation so the next play starts it again. */
+  resetRendition: (mediaId: string) =>
+    request<void>(`/media/${encodeURIComponent(mediaId)}/rendition`, { method: 'DELETE' }),
 
   /** State of a zip; 410 when it has expired. */
   zipStatus: (jobId: string, signal?: AbortSignal) =>

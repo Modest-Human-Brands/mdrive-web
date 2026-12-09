@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import '@videojs/html/video/player'
 import '@videojs/html/video/skin'
+import '@videojs/html/media/dash-video'
 
-/** Video.js 10 with its default skin, in the app's colours. The slot takes the <video>. */
+/** Video.js 10 with its default skin, in the app's colours. The slot takes the <video> or the <dash-video>. */
 withDefaults(defineProps<{ aspect?: number }>(), { aspect: 16 / 9 })
 </script>
 

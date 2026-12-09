@@ -106,7 +106,8 @@ export default defineConfig({
     vue({
       template: {
         compilerOptions: {
-          isCustomElement: (tag) => tag === 'video-player' || tag === 'video-skin',
+          isCustomElement: (tag) =>
+            tag === 'video-player' || tag === 'video-skin' || tag === 'dash-video',
         },
       },
     }),

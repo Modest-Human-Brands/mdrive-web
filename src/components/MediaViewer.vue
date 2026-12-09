@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { MediaItem } from '@/api/projects'
 import { useComments } from '@/composables/useComments'
 import { useMediaDetail } from '@/composables/useMediaDetail'
+import { useRendition } from '@/composables/useRendition'
 import {
   anchorStyle,
   formatTimecode,
@@ -37,6 +38,8 @@ import IconDownload from '~icons/lucide/file-down'
 import IconMaximize from '~icons/lucide/maximize'
 import IconSettings from '~icons/lucide/settings'
 import IconX from '~icons/lucide/x'
+import IconLoader from '~icons/lucide/loader-circle'
+import IconRefresh from '~icons/lucide/refresh-cw'
 import IconMore from '~icons/lucide/ellipsis'
 import DeleteDialog from '@/components/DeleteDialog.vue'
 import IconComment from '~icons/lucide/message-circle'
@@ -143,6 +146,7 @@ watch(currentId, () => {
   quality.value = DEFAULT_QUALITY
   qualityOpen.value = false
   exportOpen.value = false
+  dashFailed.value = false
   resume = null
 })
 
@@ -285,6 +289,37 @@ const pair = computed(() =>
   compareFrom.value === null ? null : comparePair(versions.versions.value, compareFrom.value),
 )
 const isVideo = computed(() => current.value?.type === 'video')
+
+/** Drive plays the original while it makes the optimised version; the badge below the player says where that is. */
+const rendition = useRendition(
+  computed(() => currentId.value),
+  computed(() => isVideo.value),
+)
+
+/**
+ * Once the optimised version is ready the player switches to its DASH manifest (Video.js's dash-video element), which
+ * adapts the quality by itself. A manifest that cannot play drops back to the original.
+ */
+const dashFailed = ref(false)
+const dashSrc = computed(() => (dashFailed.value ? '' : rendition.manifestUrl.value))
+
+/** Keeps the second and play state across the switch from the original to the manifest. */
+watch(dashSrc, (now, before) => {
+  if (!now === !before) return
+  resume = { at: video.value?.currentTime ?? 0, play: !!video.value && !video.value.paused }
+})
+
+function onDashError() {
+  resume = { at: video.value?.currentTime ?? 0, play: !!video.value && !video.value.paused }
+  dashFailed.value = true
+}
+
+/** Plays the stream again from where it stopped, which asks Drive to start the optimisation once more. */
+async function retryRendition() {
+  resume = { at: video.value?.currentTime ?? 0, play: !!video.value && !video.value.paused }
+  await rendition.retry()
+  video.value?.load()
+}
 
 watch(
   currentId,
@@ -523,7 +558,25 @@ onBeforeUnmount(() => {
             @click="(!isVideo || $event.shiftKey) && placePin($event)"
           >
             <VideoPlayer v-if="isVideo && videoSrc" :aspect="aspect">
+              <dash-video
+                v-if="dashSrc"
+                :key="dashSrc"
+                ref="video"
+                :src="dashSrc"
+                :poster="current.url"
+                preload="metadata"
+                playsinline
+                :aria-label="current.filename"
+                @loadedmetadata="onLoaded"
+                @durationchange="duration = video?.duration ?? 0"
+                @timeupdate="time = video?.currentTime ?? 0"
+                @play="playing = true"
+                @pause="playing = false"
+                @ended="playing = false"
+                @error="onDashError"
+              />
               <video
+                v-else
                 ref="video"
                 :src="playSrc"
                 :poster="current.url"
@@ -538,6 +591,31 @@ onBeforeUnmount(() => {
                 @ended="playing = false"
               />
             </VideoPlayer>
+            <p
+              v-if="isVideo && rendition.state.value === 'processing'"
+              class="mt-3 flex items-center justify-center gap-2 text-xs text-muted"
+              role="status"
+              data-test="rendition-processing"
+            >
+              <IconLoader class="animate-spin" aria-hidden="true" />
+              Preparing an optimised version. You are watching the original.
+            </p>
+            <p
+              v-else-if="isVideo && rendition.state.value === 'failed'"
+              class="mt-3 flex items-center justify-center gap-2 text-xs text-danger"
+              role="alert"
+              data-test="rendition-failed"
+            >
+              Could not prepare an optimised version. You are watching the original.
+              <button
+                type="button"
+                class="inline-flex cursor-pointer items-center gap-1 font-medium text-white hover:underline"
+                @click="retryRendition"
+              >
+                <IconRefresh aria-hidden="true" />
+                Retry
+              </button>
+            </p>
             <img
               v-else
               :src="current.url"
@@ -714,7 +792,7 @@ onBeforeUnmount(() => {
             >
               <IconMaximize aria-hidden="true" />
             </button>
-            <span v-if="qualities.length" class="relative grid">
+            <span v-if="qualities.length && !dashSrc" class="relative grid">
               <button
                 type="button"
                 class="grid size-8 cursor-pointer place-items-center rounded-full hover:text-white"

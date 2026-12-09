@@ -24,6 +24,7 @@
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",
+    "@videojs/dash-video": "10.8.0",
     "@videojs/html": "^10.8.0",
     "@vueuse/core": "^15.1.0",
     "notform": "^4.1.0",
